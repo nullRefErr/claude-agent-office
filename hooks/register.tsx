@@ -1,0 +1,246 @@
+import { atom, read, update } from 'claude-code'
+import type { AgentInfo, Register } from 'claude-code'
+
+import type { Worker } from '../types'
+import { officeScene } from './scene'
+
+const PANE = 'ofis'
+const TITLE = 'Ofis'
+const PX_PER_COLUMN = 8
+// ponytail: pane row height guessed; tune if the 2x2 desks still overflow or leave room.
+const PX_PER_ROW = 18
+const workers = atom({ plugin: 'ofis', key: 'workers' } as const, [], { shape: 'workers-1' })
+// The session's estimated spend so far, in USD.
+const total = atom({ plugin: 'ofis', key: 'total' } as const, 0, { shape: 'total-1' })
+
+// Spend is redrawn in steps (a tenth of a thousand tokens, a cent), not on every token.
+const roundTokens = (n: number) => (n < 1000 ? n : Math.round(n / 100) * 100)
+const roundUsd = (n: number) => Math.round(n * 100) / 100
+
+const spend = (a: AgentInfo) => ({
+  tokens: roundTokens((a.usage ?? []).reduce((n, u) => n + u.input_tokens + u.output_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens, 0)),
+  usd: roundUsd(a.cost?.usd ?? 0),
+})
+
+const base = (path: unknown) => (typeof path === 'string' ? path.split('/').pop() ?? path : undefined)
+
+// A few words on what a tool call works on, from its own arguments.
+const describe = (e: Record<string, unknown>): string | undefined => {
+  const text = (v: unknown) => (typeof v === 'string' && v.length > 0 ? v.replace(/\s+/g, ' ') : undefined)
+  switch (e.tool) {
+    case 'Read':
+    case 'Edit':
+    case 'Write':
+    case 'NotebookEdit':
+      return base(e.file_path ?? e.notebook_path)
+    case 'Bash':
+      return text(e.description) ?? text(e.command)
+    case 'Grep':
+    case 'Glob':
+      return text(e.pattern)
+    case 'WebSearch':
+      return text(e.query)
+    case 'WebFetch':
+      return typeof e.url === 'string' ? e.url.replace(/^https?:\/\//, '').split('/')[0] : undefined
+    case 'Agent':
+      return text(e.description)
+    default:
+      return undefined
+  }
+}
+
+const FACES = ['👩‍💼', '👨‍💼', '🧑‍💻', '👩‍💻', '👨‍💻', '🧑‍🔬', '👩‍🔧', '🧑‍🎨']
+
+const face = (id: string) => {
+  let sum = 0
+  for (const ch of id) {
+    sum += ch.charCodeAt(0)
+  }
+
+  return FACES[sum % FACES.length]
+}
+
+const ACTIVITY: Record<string, string> = {
+  Read: '📄 dosya okuyor',
+  Grep: '🔎 arşivde arıyor',
+  Glob: '🗂️ dosyaları karıştırıyor',
+  Edit: '⌨️ yazıyor',
+  Write: '⌨️ yazıyor',
+  NotebookEdit: '⌨️ yazıyor',
+  Bash: '🖥️ terminalde çalışıyor',
+  WebSearch: '🌐 internette araştırıyor',
+  WebFetch: '🌐 sayfa okuyor',
+  Agent: '📞 yardım çağırıyor',
+}
+
+const doing = (w: Worker) => {
+  if (w.status === 'completed') return '☕ işini bitirdi, kahve molasında'
+  if (w.status === 'failed') return '😵 takıldı'
+  if (w.status === 'stopped') return '🚪 erken çıktı'
+  if (w.tool === undefined) return '🤔 düşünüyor'
+
+  return ACTIVITY[w.tool] ?? (w.tool.startsWith('mcp__') ? '🔌 dış servisle konuşuyor' : `🛠️ ${w.tool} kullanıyor`)
+}
+
+const minutes = (since: number) => {
+  const m = Math.floor((Date.now() - since) / 60000)
+
+  return m < 1 ? 'az önce' : `${m} dk`
+}
+
+const FINISHED: Record<string, Worker['status']> = { completed: 'completed', failed: 'failed', killed: 'stopped' }
+
+type Sync = { agent: { list: () => Promise<AgentInfo[]> }; session: { usage: () => Promise<{ cost?: { usd: number } }> } }
+
+// Reconciles the office with the engine's own list of agents, so a missed event
+// never leaves a worker out or stuck at a desk.
+// The lowest desk no working worker holds.
+const freeDesk = (list: Worker[]) => {
+  const taken = new Set(list.filter(w => w.status === 'working').map(w => w.desk))
+  let i = 0
+  while (taken.has(i)) i++
+  return i
+}
+
+const sync = async ($: Sync & Parameters<typeof update>[0]) => {
+  const live = (await $.agent.list()).filter(a => a.kind === 'local_agent')
+  const now = Date.now()
+  const list = await read($, workers)
+  let next = list
+  {
+    for (const a of live) {
+      const status = FINISHED[a.status] ?? 'working'
+      const known = next.find(w => w.id === a.id)
+      const { tokens, usd } = spend(a)
+      if (known === undefined) {
+        next = [...next, { id: a.id, type: a.type, task: a.description, status, started: now, desk: freeDesk(next), tokens, usd, ...(status === 'working' ? {} : { ended: now }) }]
+        continue
+      }
+      if (known.tokens !== tokens || known.usd !== usd) {
+        next = next.map(w => (w.id === a.id ? { ...w, tokens, usd } : w))
+      }
+      if (known.status !== status && known.status === 'working') {
+        next = next.map(w => (w.id === a.id ? { ...w, status, tool: undefined, ended: now } : w))
+      }
+    }
+    const ids = new Set(live.map(a => a.id))
+    next = next.map(w => (w.status === 'working' && !ids.has(w.id) ? { ...w, status: 'completed', tool: undefined, ended: now } : w))
+  }
+  const usd = roundUsd((await $.session.usage()).cost?.usd ?? 0)
+  if ((await read($, total)) !== usd) await update($, total, () => usd)
+  // Writes only on a real change: every write redraws the pane, which flickers.
+  if (next.length !== list.length || next.some((w, i) => w !== list[i])) {
+    // ponytail: keeps the last 20 workers; older ones leave the office.
+    await update($, workers, () => next.slice(-20))
+  }
+}
+
+export const register: Register = on => {
+  on('session.start', async ($, e, next) => {
+    await $.command.register({ name: 'ofis', description: 'Çalışan agentları ofis olarak gösteren paneli aç' })
+    void $.ui.open({ id: PANE, title: TITLE })
+    $.clock.every(3000, () => void sync($).catch(() => undefined))
+
+    return next(e)
+  })
+
+  on('command.run', { command: 'ofis' }, async $ => {
+    await $.ui.open({ id: PANE, title: TITLE })
+
+    return { text: 'Ofis paneli açıldı.' }
+  })
+
+  on('agent.spawn', async ($, e, next) => {
+    const result = await next(e)
+    const id = 'agentId' in result ? result.agentId : undefined
+
+    if (id !== undefined) {
+      await update($, workers, list => {
+        const rest = list.filter(w => w.id !== id)
+        const worker: Worker = { id, type: e.subagentType, task: e.description, status: 'working', started: Date.now(), desk: freeDesk(rest) }
+        // ponytail: keeps the last 20 workers; older ones leave the office.
+        return [...rest, worker].slice(-20)
+      })
+    }
+
+    return result
+  })
+
+  on('tool.call', async ($, e, next) => {
+    const id = e.agentId
+
+    if (id !== undefined) {
+      const list = await read($, workers)
+      if (!list.some(w => w.id === id)) {
+        await sync($)
+      }
+      const me = (await read($, workers)).find(w => w.id === id)
+      const detail = describe(e as unknown as Record<string, unknown>)
+      if (me?.status === 'working' && (me.tool !== e.tool || me.detail !== detail)) {
+        await update($, workers, all => all.map(w => (w.id === id ? { ...w, tool: e.tool, detail } : w)))
+      }
+    }
+
+    return next(e)
+  })
+
+  on('agent.report', async ($, e, next) => {
+    await update($, workers, list =>
+      list.map(w => (w.id === e.agentId ? { ...w, status: e.status, tool: undefined, detail: undefined, ended: w.ended ?? Date.now() } : w)),
+    )
+
+    return next(e)
+  })
+
+  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
+    const list = await read($, workers)
+
+    if (e.surface === 'desktop' || e.surface === 'mobile') {
+      const { Svg } = $.ui.resolve(e)
+      const working = list.filter(w => w.status === 'working').length
+      const scene = officeScene(list, Date.now(), true, await read($, total))
+      // ponytail: pane width guessed from its columns; tune PX_PER_COLUMN if it draws too small or too wide.
+      // Wide enough for the pane, small enough that the desks fit its height.
+      const byWidth = Math.min(900, Math.max(240, (e.viewport?.columns ?? 60) * PX_PER_COLUMN))
+      const byHeight = ((e.viewport?.rows ?? 60) * PX_PER_ROW * scene.width) / scene.desksHeight
+      const width = Math.round(Math.max(200, Math.min(byWidth, byHeight)))
+
+      return (
+        <Svg
+          source={scene.svg}
+          width={width}
+          height={Math.round((width * scene.height) / scene.width)}
+          alt={`Ofis: ${working} agent çalışıyor`}
+          isInteractive
+        />
+      )
+    }
+
+    const { Box, Text } = $.ui.resolve(e)
+
+    const busy = list.filter(w => w.status === 'working')
+    const done = list.filter(w => w.status !== 'working').slice(-6).reverse()
+
+    const desk = (w: Worker) => (
+      <Box borderStyle="round" padding={1} flexDirection="column">
+        <Text bold>
+          {face(w.id)} {w.task}
+        </Text>
+        <Text dimColor>
+          {w.type} · {minutes(w.started)}
+        </Text>
+        <Text dimColor={w.status !== 'working'}>{doing(w)}</Text>
+      </Box>
+    )
+
+    return (
+      <Box flexDirection="column" gap={1}>
+        <Text bold>🏢 Çalışanlar ({busy.length})</Text>
+        {busy.length === 0 && <Text dimColor>Ofis şu an boş. Bir agent başlayınca masasına oturur.</Text>}
+        {busy.map(desk)}
+        {done.length > 0 && <Text bold>🕒 Bugün çıkanlar</Text>}
+        {done.map(desk)}
+      </Box>
+    )
+  })
+}

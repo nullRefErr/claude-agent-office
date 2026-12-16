@@ -1,0 +1,23 @@
+export type Worker = {
+  id: string
+  type: string
+  task: string
+  status: 'working' | 'completed' | 'failed' | 'stopped'
+  tool?: string
+  started: number
+  /** Desk index, kept while the worker sits there. */
+  desk?: number
+  /** What its current tool is working on: a file, a command, a query. */
+  detail?: string
+  /** Tokens its own requests used, and their estimated price in USD. */
+  tokens?: number
+  usd?: number
+  /** When the worker stopped working. */
+  ended?: number
+}
+
+declare module 'claude-code' {
+  interface PluginState {
+    ofis: { workers: Shaped<Worker[]>; total: Shaped<number> }
+  }
+}

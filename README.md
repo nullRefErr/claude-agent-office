@@ -1,0 +1,42 @@
+# Claude Agent Office
+
+A Claude Code mod that shows the agents running in your session as pixel-art office workers.
+
+- Each agent walks in from the coffee corner, sits at its own desk and types at its computer.
+- A speech bubble says what it is doing; a card under the desk shows its task, agent type, tokens, estimated cost (from `/cost`) and the file or command it is working on.
+- When an agent finishes it walks back to the coffee corner, where finished agents chat, read and sip coffee.
+- A manager in a suit walks between the desks and cheers people on, and gets bored when the office is empty.
+- The headline shows how many agents are working and the session's estimated total cost.
+
+The pane opens when a session starts; `/ofis` opens it again. The interface text is in Turkish.
+
+## Install
+
+At the prompt of a terminal session:
+
+```
+/plugin install ofis --marketplace nullRefErr/claude-agent-office
+```
+
+Answer `y` to add the marketplace, then pick a scope (user scope loads it in every session).
+
+From a shell:
+
+```
+claude plugin install ofis --marketplace nullRefErr/claude-agent-office
+```
+
+In the desktop app: click + next to the prompt box, then Plugins, Add marketplace with `nullRefErr/claude-agent-office`, then Add plugin.
+
+## Notes
+
+- Costs are Claude Code's own estimates, not your bill.
+- Agents started by workflows and teammates in their own panes are not shown.
+
+## Credits
+
+Pixel art from [Pixel Agents](https://github.com/pixel-agents-hq/pixel-agents) (MIT), whose characters are based on [JIK-A-4's Metro City](https://jik-a-4.itch.io/metrocity-free-topdown-character-pack) (CC0). See `NOTICE`.
+
+## License
+
+MIT, see `LICENSE`.
