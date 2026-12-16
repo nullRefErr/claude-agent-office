@@ -16,7 +16,7 @@ const total = atom({ plugin: 'ofis', key: 'total' } as const, 0, { shape: 'total
 const latest = atom({ plugin: 'ofis', key: 'latest' } as const, '', { shape: 'latest-1' })
 
 // Keep in step with .claude-plugin/plugin.json: a hooks module cannot import JSON.
-export const VERSION = '0.6.0'
+export const VERSION = '0.6.1'
 const MANIFEST_URL = 'https://raw.githubusercontent.com/nullRefErr/claude-agent-office/main/.claude-plugin/plugin.json'
 const CHECK_EVERY = 6 * 60 * 60 * 1000
 

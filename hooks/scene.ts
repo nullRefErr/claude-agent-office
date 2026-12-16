@@ -356,16 +356,17 @@ export const versionLabel = (current: string, latest: string): { text: string; t
 // A tear-off wall calendar with today's month, day and weekday, in local time.
 // ponytail: the day turns over only when the pane redraws (any agent change or a reload).
 const MONTHS = ['OCA', 'ŞUB', 'MAR', 'NİS', 'MAY', 'HAZ', 'TEM', 'AĞU', 'EYL', 'EKİ', 'KAS', 'ARA']
-const WEEKDAYS = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi']
+const WEEKDAYS = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt']
 const wallCalendar = (x: number, y: number, now: number) => {
   const d = new Date(now)
   return `<g>
-<rect x="${x}" y="${y}" width="20" height="24" class="cal-page"/>
-<rect x="${x}" y="${y}" width="20" height="6" class="cal-head"/>
-<rect x="${x + 4}" y="${y - 1}" width="1" height="3" class="cal-ring"/><rect x="${x + 15}" y="${y - 1}" width="1" height="3" class="cal-ring"/>
-<text x="${x + 10}" y="${y + 4.6}" text-anchor="middle" class="cal-month">${MONTHS[d.getMonth()]}</text>
-<text x="${x + 10}" y="${y + 17}" text-anchor="middle" class="cal-day">${d.getDate()}</text>
-<text x="${x + 10}" y="${y + 22}" text-anchor="middle" class="cal-week">${WEEKDAYS[d.getDay()]}</text>
+<rect x="${x + 1}" y="${y + 3}" width="12" height="13" class="cal-stack"/>
+<rect x="${x + 0.5}" y="${y + 2.5}" width="12" height="13" class="cal-stack2"/>
+<rect x="${x}" y="${y + 2}" width="12" height="13" class="cal-page"/>
+<rect x="${x - 0.5}" y="${y}" width="13" height="3" class="cal-head"/>
+<text x="${x + 6}" y="${y + 2.3}" text-anchor="middle" class="cal-month">${MONTHS[d.getMonth()]}</text>
+<text x="${x + 6}" y="${y + 10.6}" text-anchor="middle" class="cal-day">${d.getDate()}</text>
+<text x="${x + 6}" y="${y + 14}" text-anchor="middle" class="cal-week">${WEEKDAYS[d.getDay()]}</text>
 </g>`
 }
 
@@ -520,8 +521,8 @@ ${fishCss}
 .cooler-cold{fill:#3b7fd6}.cooler-hot{fill:#d64545}
 .leaf{fill:#47a85a}.cactus{fill:#5f9e4a}.flower{fill:#ff7aa8}.pot{fill:#b5603b}
 .ver{font:600 3.6px sans-serif}.ver-plain{fill:#c9bde0}.ver-ok{fill:#7fe0a8}.ver-old{fill:#ffcf5c}
-.cal-page{fill:#f7f3ea;stroke:#2f2542;stroke-width:.4}.cal-head{fill:#c0392b}.cal-ring{fill:#3a3346}
-.cal-month{font:700 4px sans-serif;fill:#fff}.cal-day{font:700 10px sans-serif;fill:#241b33}.cal-week{font:3.2px sans-serif;fill:#6b5f80}
+.cal-page{fill:#f7f3ea}.cal-stack{fill:#bdb4a4}.cal-stack2{fill:#ddd5c6}.cal-head{fill:#c0392b}
+.cal-month{font:700 2.2px sans-serif;fill:#fff}.cal-day{font:700 7px sans-serif;fill:#241b33}.cal-week{font:2.4px sans-serif;fill:#6b5f80}
 .boss{opacity:0}.boss-bg{fill:#fff4c2;stroke:#2f2542;stroke-width:.6}.boss-text{font:600 4.2px sans-serif;fill:#241b33}
 .step{opacity:0}.arrive{opacity:0;animation:show .01s forwards}@keyframes show{from,to{opacity:1}}
 .w0{animation:w0 .45s steps(1) infinite}.w1{animation:w1 .45s steps(1) infinite}.w2{animation:w2 .45s steps(1) infinite}
@@ -548,8 +549,8 @@ ${[...needed].map(symbol).join('\n')}
 ${versions.current === '' ? '' : (() => { const v = versionLabel(versions.current, versions.latest); return `<text x="${W - 3}" y="4.4" text-anchor="end" class="ver ver-${v.tone}">${esc(v.text)}</text>` })()}
 <rect y="${WALL - 3}" width="${W}" height="3" class="base"/>
 ${aquarium(8, 12)}
-${wallClock(W / 2 - 8, 14, now)}
-${wallCalendar(W / 2 + 6, 6, now)}
+${wallClock(W / 2 - 4, 14, now)}
+${wallCalendar(W / 2 + 8, 9, now)}
 ${use('shelf', W - 42, 9)}
 ${waterCooler(W - 13, WALL - 12)}
 <rect x="${W / 2 - 34}" y="${WALL + 2}" width="68" height="9" rx="4.5" class="pill"/>
