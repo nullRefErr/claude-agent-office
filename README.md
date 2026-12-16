@@ -3,6 +3,7 @@
 A Claude Code mod that shows the agents running in your session as pixel-art office workers.
 
 - The main conversation has its own worker: it sits down when you send a message and goes back for coffee when the reply is done.
+- The office has 12 desks in 4 columns and 3 rows; a new row is added when more agents work at once.
 - Each agent walks in from the coffee corner, sits at its own desk and types at its computer.
 - A speech bubble says what it is doing; a card under the desk shows its task, agent type, tokens, estimated cost (from `/cost`) and the file or command it is working on.
 - When an agent finishes it walks back to the coffee corner, where finished agents chat, read and sip coffee.

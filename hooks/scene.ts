@@ -4,12 +4,15 @@ import { SPRITES } from './sprites'
 // A pixel-art office drawn as one vector SVG. Units are sprite pixels; the
 // viewBox scales the whole scene to the pane's width with crisp edges.
 
-// Two desks a row, either side of the aisle.
-const COLS = 2
-const CELL_W = 80
+// Four desks a row, in pairs either side of an aisle; at least three rows.
+const COLS = 4
+const MIN_ROWS = 3
+const CELL_W = 64
 const W = COLS * CELL_W
 const WALL = 44
 const CELL_H = 116
+// Sofas a row in the coffee corner, leaving room for the big plant.
+const LOUNGE_PER_ROW = Math.floor((W - 36) / 40)
 const CHARACTERS = 6
 
 const hash = (id: string) => {
@@ -69,15 +72,15 @@ const usdText = (n: number | undefined) => `$${(n ?? 0).toFixed(2)}`
 
 // The card under a desk: who, what kind, what it spent and what it is on now.
 const card = (w: Worker, cx: number, y: number) => `<g>
-<rect x="${cx - 36}" y="${y}" width="72" height="40" rx="3" class="card"/>
-<circle cx="${cx - 30}" cy="${y + 6.2}" r="1.6" class="dot"/>
-<text x="${cx - 26}" y="${y + 8}" class="name">${esc(cut(w.task, 24))}</text>
-<text x="${cx - 32}" y="${y + 15}" class="role">${esc(cut(w.type, 20))} · ${minutes(w.started)}</text>
-<text x="${cx - 32}" y="${y + 22}" class="tokens">${tokensText(w.tokens)}</text>
-<text x="${cx + 32}" y="${y + 22}" text-anchor="end" class="usd">${usdText(w.usd)}</text>
-<line x1="${cx - 32}" y1="${y + 25.5}" x2="${cx + 32}" y2="${y + 25.5}" class="rule"/>
-<text x="${cx - 32}" y="${y + 31}" class="now">${esc(activity(w.tool))}</text>
-<text x="${cx - 32}" y="${y + 37}" class="detail">${esc(cut(w.detail ?? '', 30))}</text>
+<rect x="${cx - 29}" y="${y}" width="58" height="40" rx="3" class="card"/>
+<circle cx="${cx - 24}" cy="${y + 6.2}" r="1.6" class="dot"/>
+<text x="${cx - 20.5}" y="${y + 8}" class="name">${esc(cut(w.task, 18))}</text>
+<text x="${cx - 26}" y="${y + 15}" class="role">${esc(cut(w.type, 14))} · ${minutes(w.started)}</text>
+<text x="${cx - 26}" y="${y + 22}" class="tokens">${tokensText(w.tokens)}</text>
+<text x="${cx + 26}" y="${y + 22}" text-anchor="end" class="usd">${usdText(w.usd)}</text>
+<line x1="${cx - 26}" y1="${y + 25.5}" x2="${cx + 26}" y2="${y + 25.5}" class="rule"/>
+<text x="${cx - 26}" y="${y + 31}" class="now">${esc(activity(w.tool))}</text>
+<text x="${cx - 26}" y="${y + 37}" class="detail">${esc(cut(w.detail ?? '', 24))}</text>
 </g>`
 
 // Walking: sprite pixels per second, and the aisle between the two desk columns.
@@ -397,12 +400,12 @@ export const officeScene = (list: readonly Worker[], now = Date.now(), animate =
   const back = (w: Worker) => walks && w.ended !== undefined && w.desk !== undefined && now - w.ended < 8000
   const used = [...deskOf.values(), ...done.filter(back).map(w => w.desk ?? 0)]
   const top = Math.max(1, ...used.map(i => i + 1))
-  // At least a 2x2 office.
-  const desks = Math.max(4, Math.ceil(top / COLS) * COLS)
+  // At least MIN_ROWS full rows.
+  const desks = Math.max(MIN_ROWS * COLS, Math.ceil(top / COLS) * COLS)
   const sitter = new Map([...deskOf].map(([id, i]) => [i, busy.find(w => w.id === id)]))
   const deskTop = WALL + 14
   const loungeTop = deskTop + (desks / COLS) * CELL_H
-  const loungeRows = Math.ceil(done.length / 3)
+  const loungeRows = Math.ceil(done.length / LOUNGE_PER_ROW)
   const height = loungeTop + (done.length > 0 ? 16 + loungeRows * 58 : 0) + 6
 
   const needed = new Set(['floor', 'desk', 'pc', 'chair', 'shelf'])
@@ -437,7 +440,7 @@ export const officeScene = (list: readonly Worker[], now = Date.now(), animate =
     const walking = walks && elapsed < length(path)
     if (walking) walkers.push(walker(c, path, elapsed, `i${i}`, needed, css))
     const seated = `<g class="bubble" style="animation-delay:${delay}s">
-<rect x="${cx - 30}" y="${y}" width="60" height="11" rx="5.5" class="bubble-bg"/>
+<rect x="${cx - 27}" y="${y}" width="54" height="11" rx="5.5" class="bubble-bg"/>
 <path d="M${cx - 6} ${y + 11}l2 3l2 -3z" class="bubble-bg"/>
 <text x="${cx}" y="${y + 7.8}" text-anchor="middle" class="bubble-text">${esc(activity(w.tool))}</text>
 </g>
@@ -463,8 +466,8 @@ ${card(w, cx, y + 70)}
     body.push(use('bigplant', W - 30, loungeTop + 2))
     done.forEach((w, i) => {
       const c = cast(w)
-      const x = 6 + (i % 3) * 40
-      const y = loungeTop + 16 + Math.floor(i / 3) * 58
+      const x = 6 + (i % LOUNGE_PER_ROW) * 40
+      const y = loungeTop + 16 + Math.floor(i / LOUNGE_PER_ROW) * 58
       const mark = w.status === 'failed' ? '😵' : '🚪'
       const badge = w.status === 'completed' ? '' : `<text x="${x + 26}" y="${y + 10}" class="mark">${mark}</text>`
       needed.add(`${c}sit`)
