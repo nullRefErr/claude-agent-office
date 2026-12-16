@@ -8,6 +8,7 @@ A Claude Code mod that shows the agents running in your session as pixel-art off
 - When an agent finishes it walks back to the coffee corner, where finished agents chat, read and sip coffee.
 - A manager in a suit visits the desks where someone is working and cheers them on, and gets bored when the office is empty.
 - The wall has a fish tank with swimming fish and a clock showing your computer's local time.
+- A Persian rug lies in the middle of the office, a water cooler stands by the wall, and each desk has a potted plant.
 - The headline shows how many agents are working and the session's estimated total cost.
 
 The pane opens when a session starts; `/ofis` opens it again. The interface text is in Turkish.

@@ -170,6 +170,12 @@ const idleManager = (deskTop: number, now: number, needed: Set<string>) => {
   return `<g transform="translate(${AISLE} ${deskTop + 36})">${use('mgrwd1', 0, 0)}<g><rect x="-20" y="-10" width="56" height="9" rx="4.5" class="boss-bg"/><path d="M6 -1l2 3l2 -3z" class="boss-bg"/>${lines}</g></g>`
 }
 
+// The manager waiting in the aisle, for a drawing too big to animate.
+const standingManager = (deskTop: number, needed: Set<string>) => {
+  needed.add('mgrwd1')
+  return `<g transform="translate(${AISLE} ${deskTop + 36})">${use('mgrwd1', 0, 0)}</g>`
+}
+
 // Visits only the desks someone sits at.
 const manager = (rows: number, deskTop: number, now: number, needed: Set<string>, css: string[], occupied: ReadonlySet<number>) => {
   const legs: Leg[] = []
@@ -278,10 +284,65 @@ const wallClock = (cx: number, cy: number, now: number) => {
 ${hand('clock-hour', 3.5, 43200)}${hand('clock-min', 5.5, 3600)}${hand('clock-sec', 6, 60)}<circle cx="${cx}" cy="${cy}" r="0.8" class="clock-pin"/></g>`
 }
 
+// A Persian rug under the desks: fringe, navy border with gold dots, red field,
+// a central medallion and corner pieces.
+const persianRug = (x: number, y: number, w: number, h: number) => {
+  const cx = x + w / 2
+  const cy = y + h / 2
+  const m = Math.min(w, h) * 0.22
+  const fringe = Array.from({ length: Math.floor(w / 3) }, (_, i) => `M${x + 1 + i * 3} ${y - 3}v3M${x + 1 + i * 3} ${y + h}v3`).join('')
+  const k = Math.round(Math.min(w, h) * 0.18)
+  const corner = (px: number, py: number, dx: number, dy: number) => `M${px} ${py}h${dx * k}l${-dx * k} ${dy * k}z`
+  const ix = x + 8
+  const iy = y + 8
+  const iw = w - 16
+  const ih = h - 16
+  return `<g>
+<path d="${fringe}" class="rug-fringe"/>
+<rect x="${x}" y="${y}" width="${w}" height="${h}" class="rug-navy"/>
+<rect x="${x + 3}" y="${y + 3}" width="${w - 6}" height="${h - 6}" class="rug-dots" fill="url(#rugdots)"/>
+<rect x="${x + 6}" y="${y + 6}" width="${w - 12}" height="${h - 12}" class="rug-gold"/>
+<rect x="${ix}" y="${iy}" width="${iw}" height="${ih}" class="rug-red"/>
+<path d="${corner(ix, iy, 1, 1)}${corner(ix + iw, iy, -1, 1)}${corner(ix, iy + ih, 1, -1)}${corner(ix + iw, iy + ih, -1, -1)}" class="rug-navy"/>
+<path d="M${cx} ${cy - m * 1.5}l${m} ${m * 1.5}l${-m} ${m * 1.5}l${-m} ${-m * 1.5}z" class="rug-medal"/>
+<path d="M${cx} ${cy - m * 0.9}l${m * 0.6} ${m * 0.9}l${-m * 0.6} ${m * 0.9}l${-m * 0.6} ${-m * 0.9}z" class="rug-red rug-line"/>
+<circle cx="${cx}" cy="${cy}" r="${(m * 0.25).toFixed(1)}" class="rug-cream"/>
+<path d="M${cx} ${iy + 4}v${cy - m * 1.5 - iy - 6}M${cx} ${cy + m * 1.5 + 2}V${iy + ih - 4}" class="rug-vine"/>
+</g>`
+}
+
+// A water dispenser: blue bottle upside down on a white cabinet with two taps.
+const waterCooler = (x: number, y: number) => `<g>
+<rect x="${x + 2}" y="${y}" width="8" height="11" rx="2" class="cooler-water"/>
+<rect x="${x + 3}" y="${y + 1}" width="2" height="8" class="cooler-shine"/>
+<rect x="${x + 4}" y="${y + 11}" width="4" height="2" class="cooler-water"/>
+<rect x="${x}" y="${y + 13}" width="12" height="18" class="cooler-body"/>
+<rect x="${x}" y="${y + 13}" width="12" height="2" class="cooler-top"/>
+<rect x="${x + 2}" y="${y + 18}" width="2" height="2" class="cooler-cold"/><rect x="${x + 8}" y="${y + 18}" width="2" height="2" class="cooler-hot"/>
+<rect x="${x + 2}" y="${y + 21}" width="8" height="3" class="cooler-tray"/>
+<rect x="${x}" y="${y + 30}" width="12" height="1" class="cooler-tray"/>
+</g>`
+
+// A small potted plant for a desk corner; three kinds, picked by desk.
+const deskPlant = (x: number, y: number, kind: number) => {
+  const leaves = [
+    `<path d="M${x + 2} ${y}h1v5h-1zM${x} ${y + 2}h2v1h-2zM${x + 3} ${y + 1}h2v1h-2zM${x + 4} ${y + 3}h1v2h-1zM${x} ${y + 4}h1v1h-1z" class="leaf"/>`,
+    `<path d="M${x + 1} ${y + 1}h3v4h-3zM${x} ${y + 2}h5v2h-5z" class="cactus"/><rect x="${x + 2}" y="${y}" width="1" height="1" class="flower"/>`,
+    `<path d="M${x} ${y + 3}h5v2h-5zM${x + 1} ${y + 1}h3v2h-3z" class="leaf"/><path d="M${x + 1} ${y}h1v1h-1zM${x + 3} ${y + 1}h1v1h-1z" class="flower"/>`,
+  ]
+  return `<g>${leaves[kind % 3]}<path d="M${x} ${y + 5}h5v1h-5zM${x + 1} ${y + 6}h3v2h-3z" class="pot"/></g>`
+}
+
 // Hidden until the walk ends, then shown for good.
 const arrive = (content: string, at: number) => `<g class="arrive" style="animation-delay:${at.toFixed(2)}s">${content}</g>`
 
-export const officeScene = (list: readonly Worker[], now = Date.now(), animate = true, totalUsd = 0): { svg: string; width: number; height: number; desksHeight: number } => {
+export const officeScene = (list: readonly Worker[], now = Date.now(), animate = true, totalUsd = 0, level = animate ? 3 : 0): { svg: string; width: number; height: number; desksHeight: number } => {
+  // What moves, cut back step by step while the drawing is over the Svg source limit:
+  // 3 everything, 2 the coffee corner sits still, 1 no walking in or out,
+  // 0 the manager stands in the aisle too.
+  const lively = level >= 3
+  const walks = level >= 2
+  const patrols = level >= 1
   const busy = list.filter(w => w.status === 'working')
   const done = list.filter(w => w.status !== 'working').slice(-6).reverse()
 
@@ -296,7 +357,7 @@ export const officeScene = (list: readonly Worker[], now = Date.now(), animate =
     while ([...deskOf.values()].includes(i)) i++
     deskOf.set(w.id, i)
   }
-  const back = (w: Worker) => animate && w.ended !== undefined && w.desk !== undefined && now - w.ended < 8000
+  const back = (w: Worker) => walks && w.ended !== undefined && w.desk !== undefined && now - w.ended < 8000
   const used = [...deskOf.values(), ...done.filter(back).map(w => w.desk ?? 0)]
   const top = Math.max(1, ...used.map(i => i + 1))
   // At least a 2x2 office.
@@ -314,12 +375,18 @@ export const officeScene = (list: readonly Worker[], now = Date.now(), animate =
   const css: string[] = []
   const deskAt = (i: number) => [(i % COLS) * CELL_W + CELL_W / 2, deskTop + Math.floor(i / COLS) * CELL_H] as const
 
+  // A rug in the middle of the office, between the desks.
+  const rugW = 64
+  const rugH = 84
+  body.push(persianRug(W / 2 - rugW / 2, (deskTop + loungeTop) / 2 - rugH / 2, rugW, rugH))
+
   for (let i = 0; i < desks; i++) {
     const [cx, y] = deskAt(i)
     const w = sitter.get(i)
+    const plant = deskPlant(i % COLS === 0 ? cx - 20 : cx + 15, y + 28, i)
 
     if (w === undefined) {
-      body.push(`<g>${use('desk', cx - 24, y + 16)}${use('pc', cx - 8, y + 10)}${use('chair', cx - 8, y + 44)}</g>`)
+      body.push(`<g>${use('desk', cx - 24, y + 16)}${plant}${use('pc', cx - 8, y + 10)}${use('chair', cx - 8, y + 44)}</g>`)
       continue
     }
 
@@ -330,7 +397,7 @@ export const officeScene = (list: readonly Worker[], now = Date.now(), animate =
     const aisle = aisleOf(i % COLS)
     const path: Point[] = [[aisle, loungeTop], [aisle, y + 40], [cx - 8, y + 40], [cx - 8, y + 30]]
     const elapsed = (now - w.started) / 1000
-    const walking = animate && elapsed < length(path)
+    const walking = walks && elapsed < length(path)
     if (walking) walkers.push(walker(c, path, elapsed, `i${i}`, needed, css))
     const seated = `<g class="bubble" style="animation-delay:${delay}s">
 <rect x="${cx - 30}" y="${y}" width="60" height="11" rx="5.5" class="bubble-bg"/>
@@ -344,6 +411,7 @@ export const officeScene = (list: readonly Worker[], now = Date.now(), animate =
 <g class="frame-b" style="animation-delay:${delay}s">${use(`${c}b`, cx - 8, y + 30)}</g>`
     body.push(`<g>
 ${use('desk', cx - 24, y + 16)}
+${plant}
 ${use('pc', cx - 8, y + 10)}
 ${walking ? arrive(seated, length(path) - elapsed) : seated}
 ${use('chair', cx - 8, y + 48)}
@@ -363,7 +431,7 @@ ${card(w, cx, y + 70)}
       const mark = w.status === 'failed' ? '😵' : '🚪'
       const badge = w.status === 'completed' ? '' : `<text x="${x + 26}" y="${y + 10}" class="mark">${mark}</text>`
       needed.add(`${c}sit`)
-      const seated = animate
+      const seated = lively
         ? `${lounger(c, w, i, x, y, now, needed)}${badge}`
         : `${use(`${c}sit`, x + 8, y + 4)}${w.status === 'completed' ? use('coffee', x + 22, y + 20) : badge}`
       let shown = seated
@@ -387,7 +455,7 @@ ${shown}
     })
   }
 
-  const boss = !animate ? '' : busy.length === 0 ? idleManager(deskTop, now, needed) : manager(desks / COLS, deskTop, now, needed, css, new Set(deskOf.values()))
+  const boss = busy.length === 0 ? idleManager(deskTop, now, needed) : !patrols ? standingManager(deskTop, needed) : manager(desks / COLS, deskTop, now, needed, css, new Set(deskOf.values()))
   const headline = `${busy.length === 0 ? 'Ofis boş' : `${busy.length} kişi çalışıyor`} · ${usdText(totalUsd)}`
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${height}" width="100%" height="100%" preserveAspectRatio="xMidYMin meet" shape-rendering="crispEdges">
@@ -409,6 +477,12 @@ ${fishCss}
 .clock-rim{fill:#c0392b}.clock-face{fill:#f7f3ea}.clock-tick{fill:#3a3346}.clock-pin{fill:#3a3346}
 .clock-hour{stroke:#2b2533;stroke-width:1.2}.clock-min{stroke:#2b2533;stroke-width:.8}.clock-sec{stroke:#d63b3b;stroke-width:.4}
 @keyframes turn{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+.rug-navy{fill:#1f2a5a}.rug-red{fill:#8e1f2c}.rug-gold{fill:#d9a441}.rug-medal{fill:#1f2a5a;stroke:#d9a441;stroke-width:1}
+.rug-line{stroke:#d9a441;stroke-width:.6}.rug-cream{fill:#f1e2c0}.rug-vine{stroke:#d9a441;stroke-width:.8;stroke-dasharray:2 2}
+.rug-fringe{stroke:#efe4cc;stroke-width:.8}
+.cooler-water{fill:#5aa9e6}.cooler-shine{fill:#a9d6f5}.cooler-body{fill:#eef0f4}.cooler-top{fill:#c9ced8}.cooler-tray{fill:#7b8190}
+.cooler-cold{fill:#3b7fd6}.cooler-hot{fill:#d64545}
+.leaf{fill:#47a85a}.cactus{fill:#5f9e4a}.flower{fill:#ff7aa8}.pot{fill:#b5603b}
 .boss{opacity:0}.boss-bg{fill:#fff4c2;stroke:#2f2542;stroke-width:.6}.boss-text{font:600 4.2px sans-serif;fill:#241b33}
 .step{opacity:0}.arrive{opacity:0;animation:show .01s forwards}@keyframes show{from,to{opacity:1}}
 .w0{animation:w0 .45s steps(1) infinite}.w1{animation:w1 .45s steps(1) infinite}.w2{animation:w2 .45s steps(1) infinite}
@@ -426,6 +500,7 @@ ${css.join('')}
 </style>
 <defs>
 ${[...needed].map(symbol).join('\n')}
+<pattern id="rugdots" width="4" height="4" patternUnits="userSpaceOnUse"><rect x="1" y="1" width="1" height="1" fill="#d9a441"/></pattern>
 <pattern id="tiles" width="16" height="16" patternUnits="userSpaceOnUse">${use('floor', 0, 0)}</pattern>
 </defs>
 <rect width="${W}" height="${height}" fill="url(#tiles)"/>
@@ -435,6 +510,7 @@ ${[...needed].map(symbol).join('\n')}
 ${aquarium(8, 12)}
 ${wallClock(W / 2, 14, now)}
 ${use('shelf', W - 42, 9)}
+${waterCooler(W - 13, WALL - 12)}
 <rect x="${W / 2 - 34}" y="${WALL + 2}" width="68" height="9" rx="4.5" class="pill"/>
 <text x="${W / 2}" y="${WALL + 8.4}" text-anchor="middle" class="headline">${headline}</text>
 ${body.join('\n')}
@@ -442,8 +518,9 @@ ${boss}
 ${walkers.join('\n')}
 </svg>`
 
-  // ponytail: walking adds sprites; past the Svg source limit, draw without it.
-  if (animate && svg.length > 125000) return officeScene(list, now, false, totalUsd)
+  // Past the Svg source limit the coffee corner sits still first, so the manager
+  // and the walks stay; only if that is still too big does everything stop.
+  if (level > 0 && svg.length > 125000) return officeScene(list, now, animate, totalUsd, level - 1)
 
   return { svg, width: W, height, desksHeight: loungeTop }
 }
