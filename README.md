@@ -28,6 +28,11 @@ claude plugin install ofis --marketplace nullRefErr/claude-agent-office
 
 In the desktop app: click + next to the prompt box, then Plugins, Add marketplace with `nullRefErr/claude-agent-office`, then Add plugin.
 
+## What it reads, runs and sends
+
+- It reads Claude Code's own list of the session's agents (task, type, status, tokens and estimated cost), the tool each agent calls with that call's file name, command description or search text, and the session's estimated total cost.
+- It keeps that list in the session's plugin state and draws it in a pane. It runs no commands, opens no files, makes no network requests and sends nothing anywhere.
+
 ## Notes
 
 - Costs are Claude Code's own estimates, not your bill.

@@ -1,5 +1,14 @@
 {
   "name": "claude-agent-office",
-  "owner": { "name": "nullRefErr" },
-  "plugins": [{ "name": "ofis", "source": "./", "description": "Shows running agents as pixel-art office workers at their desks in a pane" }]
+  "owner": {
+    "name": "nullRefErr"
+  },
+  "description": "Claude Agent Office: your Claude Code agents as pixel-art office workers",
+  "plugins": [
+    {
+      "name": "ofis",
+      "source": "./",
+      "description": "Shows running agents as pixel-art office workers at their desks in a pane"
+    }
+  ]
 }
