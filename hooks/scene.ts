@@ -170,7 +170,8 @@ const idleManager = (deskTop: number, now: number, needed: Set<string>) => {
   return `<g transform="translate(${AISLE} ${deskTop + 36})">${use('mgrwd1', 0, 0)}<g><rect x="-20" y="-10" width="56" height="9" rx="4.5" class="boss-bg"/><path d="M6 -1l2 3l2 -3z" class="boss-bg"/>${lines}</g></g>`
 }
 
-const manager = (rows: number, deskTop: number, now: number, needed: Set<string>, css: string[]) => {
+// Visits only the desks someone sits at.
+const manager = (rows: number, deskTop: number, now: number, needed: Set<string>, css: string[], occupied: ReadonlySet<number>) => {
   const legs: Leg[] = []
   let at: Point = [AISLE, deskTop + 36]
   let said = 0
@@ -185,11 +186,14 @@ const manager = (rows: number, deskTop: number, now: number, needed: Set<string>
   for (let r = 0; r < rows; r++) {
     const lane = deskTop + r * CELL_H + 36
     for (let col = 0; col < COLS; col += 2) {
+      const left = occupied.has(r * COLS + col)
+      const right = occupied.has(r * COLS + col + 1)
+      if (!left && !right) continue
       const aisle = aisleOf(col)
       go([at[0], lane])
       go([aisle, lane])
-      go([col * CELL_W + CELL_W / 2 + 10, lane]); stop('l')
-      go([(col + 1) * CELL_W + CELL_W / 2 - 26, lane]); stop('r')
+      if (left) { go([col * CELL_W + CELL_W / 2 + 10, lane]); stop('l') }
+      if (right) { go([(col + 1) * CELL_W + CELL_W / 2 - 26, lane]); stop('r') }
       go([aisle, lane])
     }
   }
@@ -228,6 +232,52 @@ const manager = (rows: number, deskTop: number, now: number, needed: Set<string>
     .join('\n')
 }
 
+// A wall-mounted fish tank: water, sand, weed, three fish swimming to and fro, rising bubbles.
+const FISH = 'M1 0h3v3h-3zM0 0h1v1h-1zM0 2h1v1h-1zM4 1h1v1h-1z'
+const aquarium = (x: number, y: number) => {
+  const fish = [
+    { color: '#ff8a3d', y: 6, from: 2, to: 26, dur: 9, delay: 0 },
+    { color: '#ffd23f', y: 11, from: 24, to: 3, dur: 7, delay: -3 },
+    { color: '#ff5c8a', y: 15, from: 6, to: 22, dur: 11, delay: -6 },
+  ]
+  return `<g transform="translate(${x} ${y})">
+<rect x="-1" y="-1" width="36" height="24" class="tank-frame"/>
+<rect width="34" height="22" class="tank-water"/>
+<rect width="34" height="2" class="tank-top"/>
+<rect y="19" width="34" height="3" class="tank-sand"/>
+<path d="M5 12h1v7h-1zM4 14h1v2h-1zM6 15h1v2h-1zM27 10h1v9h-1zM28 12h1v2h-1zM26 14h1v2h-1zM16 15h1v4h-1z" class="tank-weed"/>
+<path d="M20 17h3v2h-3zM9 18h2v1h-2z" class="tank-rock"/>
+${fish.map((f, i) => `<g class="fish fish${i}" style="animation-delay:${f.delay}s"><path d="${FISH}" fill="${f.color}"/><rect x="3" y="1" width="1" height="1" class="fish-eye"/></g>`).join('')}
+${[7, 18, 29].map((bx, i) => `<rect x="${bx}" y="18" width="1" height="1" class="bubble-dot" style="animation-delay:${-i * 1.1}s"/>`).join('')}
+<rect x="-2" y="22" width="38" height="2" class="tank-frame"/>
+</g>`
+}
+const fishCss = [
+  { y: 6, from: 2, to: 26, dur: 9 },
+  { y: 11, from: 24, to: 3, dur: 7 },
+  { y: 15, from: 6, to: 22, dur: 11 },
+]
+  .map((f, i) => {
+    const out = f.to > f.from ? 1 : -1
+    return `.fish${i}{animation:fish${i} ${f.dur}s steps(${Math.abs(f.to - f.from) * 2}) infinite;transform-box:fill-box}@keyframes fish${i}{0%{transform:translate(${f.from}px,${f.y}px) scaleX(${out})}49.9%{transform:translate(${f.to}px,${f.y}px) scaleX(${out})}50%{transform:translate(${f.to}px,${f.y}px) scaleX(${-out})}100%{transform:translate(${f.from}px,${f.y}px) scaleX(${-out})}}`
+  })
+  .join('')
+
+// The wall clock shows the computer's local time: each hand turns once per
+// period, started where the time of the drawing puts it.
+const wallClock = (cx: number, cy: number, now: number) => {
+  const d = new Date(now)
+  const secs = d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds() + d.getMilliseconds() / 1000
+  const hand = (cls: string, len: number, period: number) =>
+    `<line x1="${cx}" y1="${cy + 1}" x2="${cx}" y2="${cy - len}" class="${cls}" style="transform-origin:${cx}px ${cy}px;animation:turn ${period}s linear ${(-(secs % period)).toFixed(2)}s infinite"/>`
+  const ticks = [0, 1, 2, 3].map(k => {
+    const a = (k * Math.PI) / 2
+    return `<rect x="${(cx + Math.sin(a) * 6 - 0.5).toFixed(1)}" y="${(cy - Math.cos(a) * 6 - 0.5).toFixed(1)}" width="1" height="1" class="clock-tick"/>`
+  })
+  return `<g shape-rendering="geometricPrecision"><circle cx="${cx}" cy="${cy}" r="8" class="clock-rim"/><circle cx="${cx}" cy="${cy}" r="7" class="clock-face"/>${ticks.join('')}
+${hand('clock-hour', 3.5, 43200)}${hand('clock-min', 5.5, 3600)}${hand('clock-sec', 6, 60)}<circle cx="${cx}" cy="${cy}" r="0.8" class="clock-pin"/></g>`
+}
+
 // Hidden until the walk ends, then shown for good.
 const arrive = (content: string, at: number) => `<g class="arrive" style="animation-delay:${at.toFixed(2)}s">${content}</g>`
 
@@ -257,7 +307,7 @@ export const officeScene = (list: readonly Worker[], now = Date.now(), animate =
   const loungeRows = Math.ceil(done.length / 3)
   const height = loungeTop + (done.length > 0 ? 16 + loungeRows * 58 : 0) + 6
 
-  const needed = new Set(['floor', 'desk', 'pc', 'chair', 'painting', 'clock', 'shelf'])
+  const needed = new Set(['floor', 'desk', 'pc', 'chair', 'shelf'])
   const cast = (w: Worker) => `c${hash(w.id) % CHARACTERS}`
   const body: string[] = []
   const walkers: string[] = []
@@ -337,7 +387,7 @@ ${shown}
     })
   }
 
-  const boss = !animate ? '' : busy.length === 0 ? idleManager(deskTop, now, needed) : manager(desks / COLS, deskTop, now, needed, css)
+  const boss = !animate ? '' : busy.length === 0 ? idleManager(deskTop, now, needed) : manager(desks / COLS, deskTop, now, needed, css, new Set(deskOf.values()))
   const headline = `${busy.length === 0 ? 'Ofis boş' : `${busy.length} kişi çalışıyor`} · ${usdText(totalUsd)}`
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${height}" width="100%" height="100%" preserveAspectRatio="xMidYMin meet" shape-rendering="crispEdges">
@@ -353,6 +403,12 @@ ${shown}
 .usd{font:600 3.8px sans-serif;fill:#7fe0a8}.rule{stroke:#4a3d66;stroke-width:.3}.now{font:3.8px sans-serif;fill:#f3eefc}.detail{font:3.6px monospace;fill:#c9bde0}
 .lounge-usd{font:3.4px sans-serif;fill:#c9bde0}
 .bored{opacity:0;animation:bored 16s steps(1) infinite}@keyframes bored{0%{opacity:1}25%{opacity:0}}
+.tank-frame{fill:#2b2f3a}.tank-water{fill:#3f86d4}.tank-top{fill:#8fc3f2}.tank-sand{fill:#d9c08a}.tank-weed{fill:#3fae5a}.tank-rock{fill:#7b7f8c}
+.fish-eye{fill:#1b1b24}.bubble-dot{fill:#d8efff;animation:rise 3.3s linear infinite}@keyframes rise{from{transform:translateY(0);opacity:1}to{transform:translateY(-16px);opacity:0}}
+${fishCss}
+.clock-rim{fill:#c0392b}.clock-face{fill:#f7f3ea}.clock-tick{fill:#3a3346}.clock-pin{fill:#3a3346}
+.clock-hour{stroke:#2b2533;stroke-width:1.2}.clock-min{stroke:#2b2533;stroke-width:.8}.clock-sec{stroke:#d63b3b;stroke-width:.4}
+@keyframes turn{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
 .boss{opacity:0}.boss-bg{fill:#fff4c2;stroke:#2f2542;stroke-width:.6}.boss-text{font:600 4.2px sans-serif;fill:#241b33}
 .step{opacity:0}.arrive{opacity:0;animation:show .01s forwards}@keyframes show{from,to{opacity:1}}
 .w0{animation:w0 .45s steps(1) infinite}.w1{animation:w1 .45s steps(1) infinite}.w2{animation:w2 .45s steps(1) infinite}
@@ -376,8 +432,8 @@ ${[...needed].map(symbol).join('\n')}
 <rect width="${W}" height="${WALL}" class="wall"/>
 <rect width="${W}" height="6" class="wall-top"/>
 <rect y="${WALL - 3}" width="${W}" height="3" class="base"/>
-${use('painting', 10, 6)}
-${use('clock', W / 2 - 8, 4)}
+${aquarium(8, 12)}
+${wallClock(W / 2, 14, now)}
 ${use('shelf', W - 42, 9)}
 <rect x="${W / 2 - 34}" y="${WALL + 2}" width="68" height="9" rx="4.5" class="pill"/>
 <text x="${W / 2}" y="${WALL + 8.4}" text-anchor="middle" class="headline">${headline}</text>
