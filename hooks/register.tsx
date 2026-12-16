@@ -88,6 +88,14 @@ const minutes = (since: number) => {
   return m < 1 ? 'az önce' : `${m} dk`
 }
 
+// The main conversation sits at a desk too, while a turn of it runs.
+const MAIN = 'main'
+const TURN_END: Record<string, Worker['status']> = { answer: 'completed', aborted: 'stopped', refusal: 'failed', error: 'failed' }
+const headline = (text: string) => {
+  const line = text.replace(/\s+/g, ' ').trim()
+  return line.length > 40 ? `${line.slice(0, 39)}…` : line
+}
+
 const FINISHED: Record<string, Worker['status']> = { completed: 'completed', failed: 'failed', killed: 'stopped' }
 
 type Sync = { agent: { list: () => Promise<AgentInfo[]> }; session: { usage: () => Promise<{ cost?: { usd: number } }> } }
@@ -124,7 +132,7 @@ const sync = async ($: Sync & Parameters<typeof update>[0]) => {
       }
     }
     const ids = new Set(live.map(a => a.id))
-    next = next.map(w => (w.status === 'working' && !ids.has(w.id) ? { ...w, status: 'completed', tool: undefined, ended: now } : w))
+    next = next.map(w => (w.status === 'working' && w.id !== MAIN && !ids.has(w.id) ? { ...w, status: 'completed', tool: undefined, ended: now } : w))
   }
   const usd = roundUsd((await $.session.usage()).cost?.usd ?? 0)
   if ((await read($, total)) !== usd) await update($, total, () => usd)
@@ -166,12 +174,38 @@ export const register: Register = on => {
     return result
   })
 
+  on('turn.start', async ($, e, next) => {
+    if (e.agentId === undefined) {
+      await update($, workers, list => {
+        const me = list.find(w => w.id === MAIN)
+        if (me?.status === 'working') return e.text === '' ? list : list.map(w => (w.id === MAIN ? { ...w, task: headline(e.text) } : w))
+        const rest = list.filter(w => w.id !== MAIN)
+        const task = e.text === '' ? me?.task ?? 'Devam ediyor' : headline(e.text)
+        const worker: Worker = { id: MAIN, type: 'Ana sohbet', task, status: 'working', started: Date.now(), desk: freeDesk(rest) }
+        return [...rest, worker].slice(-20)
+      })
+    }
+
+    return next(e)
+  })
+
+  on('turn.complete', async ($, e, next) => {
+    if (e.agentId === undefined) {
+      const status = TURN_END[e.reason] ?? 'completed'
+      await update($, workers, list =>
+        list.map(w => (w.id === MAIN && w.status === 'working' ? { ...w, status, tool: undefined, detail: undefined, ended: Date.now() } : w)),
+      )
+    }
+
+    return next(e)
+  })
+
   on('tool.call', async ($, e, next) => {
-    const id = e.agentId
+    const id = e.agentId ?? MAIN
 
     if (id !== undefined) {
       const list = await read($, workers)
-      if (!list.some(w => w.id === id)) {
+      if (id !== MAIN && !list.some(w => w.id === id)) {
         await sync($)
       }
       const me = (await read($, workers)).find(w => w.id === id)

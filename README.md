@@ -2,6 +2,7 @@
 
 A Claude Code mod that shows the agents running in your session as pixel-art office workers.
 
+- The main conversation has its own worker: it sits down when you send a message and goes back for coffee when the reply is done.
 - Each agent walks in from the coffee corner, sits at its own desk and types at its computer.
 - A speech bubble says what it is doing; a card under the desk shows its task, agent type, tokens, estimated cost (from `/cost`) and the file or command it is working on.
 - When an agent finishes it walks back to the coffee corner, where finished agents chat, read and sip coffee.
@@ -31,7 +32,7 @@ In the desktop app: click + next to the prompt box, then Plugins, Add marketplac
 
 ## What it reads, runs and sends
 
-- It reads Claude Code's own list of the session's agents (task, type, status, tokens and estimated cost), the tool each agent calls with that call's file name, command description or search text, and the session's estimated total cost.
+- It reads the start and end of each turn of the main conversation (with the first 40 characters of your message), Claude Code's own list of the session's agents (task, type, status, tokens and estimated cost), the tool each agent calls with that call's file name, command description or search text, and the session's estimated total cost.
 - It keeps that list in the session's plugin state and draws it in a pane. It runs no commands, opens no files, makes no network requests and sends nothing anywhere.
 
 ## Notes
