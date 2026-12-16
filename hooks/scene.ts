@@ -333,10 +333,46 @@ const deskPlant = (x: number, y: number, kind: number) => {
   return `<g>${leaves[kind % 3]}<path d="M${x} ${y + 5}h5v1h-5zM${x + 1} ${y + 6}h3v2h-3z" class="pot"/></g>`
 }
 
+// Compares dotted version numbers: below zero when a is older than b.
+const compareVersions = (a: string, b: string) => {
+  const pa = a.split('.').map(Number)
+  const pb = b.split('.').map(Number)
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0)
+    if (d !== 0) return d
+  }
+  return 0
+}
+
+export type Versions = { current: string; latest: string }
+
+// The version line: up to date, a newer one on GitHub, or not checked yet.
+export const versionLabel = (current: string, latest: string): { text: string; tone: 'ok' | 'old' | 'plain' } => {
+  if (latest === '') return { text: `v${current}`, tone: 'plain' }
+  if (compareVersions(current, latest) < 0) return { text: `v${current} · GitHub'da v${latest} var`, tone: 'old' }
+  return { text: `v${current} · güncel`, tone: 'ok' }
+}
+
+// A tear-off wall calendar with today's month, day and weekday, in local time.
+// ponytail: the day turns over only when the pane redraws (any agent change or a reload).
+const MONTHS = ['OCA', 'ŞUB', 'MAR', 'NİS', 'MAY', 'HAZ', 'TEM', 'AĞU', 'EYL', 'EKİ', 'KAS', 'ARA']
+const WEEKDAYS = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi']
+const wallCalendar = (x: number, y: number, now: number) => {
+  const d = new Date(now)
+  return `<g>
+<rect x="${x}" y="${y}" width="20" height="24" class="cal-page"/>
+<rect x="${x}" y="${y}" width="20" height="6" class="cal-head"/>
+<rect x="${x + 4}" y="${y - 1}" width="1" height="3" class="cal-ring"/><rect x="${x + 15}" y="${y - 1}" width="1" height="3" class="cal-ring"/>
+<text x="${x + 10}" y="${y + 4.6}" text-anchor="middle" class="cal-month">${MONTHS[d.getMonth()]}</text>
+<text x="${x + 10}" y="${y + 17}" text-anchor="middle" class="cal-day">${d.getDate()}</text>
+<text x="${x + 10}" y="${y + 22}" text-anchor="middle" class="cal-week">${WEEKDAYS[d.getDay()]}</text>
+</g>`
+}
+
 // Hidden until the walk ends, then shown for good.
 const arrive = (content: string, at: number) => `<g class="arrive" style="animation-delay:${at.toFixed(2)}s">${content}</g>`
 
-export const officeScene = (list: readonly Worker[], now = Date.now(), animate = true, totalUsd = 0, level = animate ? 3 : 0): { svg: string; width: number; height: number; desksHeight: number } => {
+export const officeScene = (list: readonly Worker[], now = Date.now(), animate = true, totalUsd = 0, level = animate ? 3 : 0, versions: Versions = { current: '', latest: '' }): { svg: string; width: number; height: number; desksHeight: number } => {
   // What moves, cut back step by step while the drawing is over the Svg source limit:
   // 3 everything, 2 the coffee corner sits still, 1 no walking in or out,
   // 0 the manager stands in the aisle too.
@@ -483,6 +519,9 @@ ${fishCss}
 .cooler-water{fill:#5aa9e6}.cooler-shine{fill:#a9d6f5}.cooler-body{fill:#eef0f4}.cooler-top{fill:#c9ced8}.cooler-tray{fill:#7b8190}
 .cooler-cold{fill:#3b7fd6}.cooler-hot{fill:#d64545}
 .leaf{fill:#47a85a}.cactus{fill:#5f9e4a}.flower{fill:#ff7aa8}.pot{fill:#b5603b}
+.ver{font:600 3.6px sans-serif}.ver-plain{fill:#c9bde0}.ver-ok{fill:#7fe0a8}.ver-old{fill:#ffcf5c}
+.cal-page{fill:#f7f3ea;stroke:#2f2542;stroke-width:.4}.cal-head{fill:#c0392b}.cal-ring{fill:#3a3346}
+.cal-month{font:700 4px sans-serif;fill:#fff}.cal-day{font:700 10px sans-serif;fill:#241b33}.cal-week{font:3.2px sans-serif;fill:#6b5f80}
 .boss{opacity:0}.boss-bg{fill:#fff4c2;stroke:#2f2542;stroke-width:.6}.boss-text{font:600 4.2px sans-serif;fill:#241b33}
 .step{opacity:0}.arrive{opacity:0;animation:show .01s forwards}@keyframes show{from,to{opacity:1}}
 .w0{animation:w0 .45s steps(1) infinite}.w1{animation:w1 .45s steps(1) infinite}.w2{animation:w2 .45s steps(1) infinite}
@@ -506,9 +545,11 @@ ${[...needed].map(symbol).join('\n')}
 <rect width="${W}" height="${height}" fill="url(#tiles)"/>
 <rect width="${W}" height="${WALL}" class="wall"/>
 <rect width="${W}" height="6" class="wall-top"/>
+${versions.current === '' ? '' : (() => { const v = versionLabel(versions.current, versions.latest); return `<text x="${W - 3}" y="4.4" text-anchor="end" class="ver ver-${v.tone}">${esc(v.text)}</text>` })()}
 <rect y="${WALL - 3}" width="${W}" height="3" class="base"/>
 ${aquarium(8, 12)}
-${wallClock(W / 2, 14, now)}
+${wallClock(W / 2 - 8, 14, now)}
+${wallCalendar(W / 2 + 6, 6, now)}
 ${use('shelf', W - 42, 9)}
 ${waterCooler(W - 13, WALL - 12)}
 <rect x="${W / 2 - 34}" y="${WALL + 2}" width="68" height="9" rx="4.5" class="pill"/>
@@ -520,7 +561,7 @@ ${walkers.join('\n')}
 
   // Past the Svg source limit the coffee corner sits still first, so the manager
   // and the walks stay; only if that is still too big does everything stop.
-  if (level > 0 && svg.length > 125000) return officeScene(list, now, animate, totalUsd, level - 1)
+  if (level > 0 && svg.length > 125000) return officeScene(list, now, animate, totalUsd, level - 1, versions)
 
   return { svg, width: W, height, desksHeight: loungeTop }
 }

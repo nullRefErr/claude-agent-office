@@ -7,7 +7,8 @@ A Claude Code mod that shows the agents running in your session as pixel-art off
 - A speech bubble says what it is doing; a card under the desk shows its task, agent type, tokens, estimated cost (from `/cost`) and the file or command it is working on.
 - When an agent finishes it walks back to the coffee corner, where finished agents chat, read and sip coffee.
 - A manager in a suit visits the desks where someone is working and cheers them on, and gets bored when the office is empty.
-- The wall has a fish tank with swimming fish and a clock showing your computer's local time.
+- The wall has a fish tank with swimming fish, a clock showing your computer's local time and a calendar showing today's date.
+- The top right corner shows the mod's version and whether GitHub has a newer one.
 - A Persian rug lies in the middle of the office, a water cooler stands by the wall, and each desk has a potted plant.
 - The headline shows how many agents are working and the session's estimated total cost.
 
@@ -34,7 +35,8 @@ In the desktop app: click + next to the prompt box, then Plugins, Add marketplac
 ## What it reads, runs and sends
 
 - It reads the start and end of each turn of the main conversation (with the first 40 characters of your message), Claude Code's own list of the session's agents (task, type, status, tokens and estimated cost), the tool each agent calls with that call's file name, command description or search text, and the session's estimated total cost.
-- It keeps that list in the session's plugin state and draws it in a pane. It runs no commands, opens no files, makes no network requests and sends nothing anywhere.
+- It keeps that list in the session's plugin state and draws it in a pane. It runs no commands and opens no files.
+- Once per session start and then every 6 hours it reads this repository's `.claude-plugin/plugin.json` from raw.githubusercontent.com to compare versions. That is a plain GET request; it sends nothing about you or your session.
 
 ## Notes
 

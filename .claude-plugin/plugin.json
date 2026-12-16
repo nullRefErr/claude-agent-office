@@ -1,6 +1,6 @@
 {
   "name": "ofis",
-  "version": "0.4.0",
+  "version": "0.6.0",
   "description": "Shows running agents as pixel-art office workers at their desks in a pane",
   "author": { "name": "nullRefErr", "url": "https://github.com/nullRefErr" },
   "homepage": "https://github.com/nullRefErr/claude-agent-office",

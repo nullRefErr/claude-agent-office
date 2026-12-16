@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { AgentInfo, Register } from 'claude-code'
 
 import type { Worker } from '../types'
-import { officeScene } from './scene'
+import { officeScene, versionLabel } from './scene'
 
 const PANE = 'ofis'
 const TITLE = 'Ofis'
@@ -12,6 +12,21 @@ const PX_PER_ROW = 18
 const workers = atom({ plugin: 'ofis', key: 'workers' } as const, [], { shape: 'workers-1' })
 // The session's estimated spend so far, in USD.
 const total = atom({ plugin: 'ofis', key: 'total' } as const, 0, { shape: 'total-1' })
+// The newest version on GitHub, '' until it has been read.
+const latest = atom({ plugin: 'ofis', key: 'latest' } as const, '', { shape: 'latest-1' })
+
+// Keep in step with .claude-plugin/plugin.json: a hooks module cannot import JSON.
+export const VERSION = '0.6.0'
+const MANIFEST_URL = 'https://raw.githubusercontent.com/nullRefErr/claude-agent-office/main/.claude-plugin/plugin.json'
+const CHECK_EVERY = 6 * 60 * 60 * 1000
+
+// Reads the version GitHub has; a failed read keeps what was known.
+const checkLatest = async ($: { http: { fetch: (url: string, init?: { timeoutMs?: number }) => Promise<{ ok: boolean; text: string }> } } & Parameters<typeof update>[0]) => {
+  const res = await $.http.fetch(MANIFEST_URL, { timeoutMs: 10000 })
+  if (!res.ok) return
+  const version: unknown = JSON.parse(res.text)?.version
+  if (typeof version === 'string' && version !== (await read($, latest))) await update($, latest, () => version)
+}
 
 // Spend is redrawn in steps (a tenth of a thousand tokens, a cent), not on every token.
 const roundTokens = (n: number) => (n < 1000 ? n : Math.round(n / 100) * 100)
@@ -148,6 +163,8 @@ export const register: Register = on => {
     await $.command.register({ name: 'ofis', description: 'Çalışan agentları ofis olarak gösteren paneli aç' })
     void $.ui.open({ id: PANE, title: TITLE })
     $.clock.every(3000, () => void sync($).catch(() => undefined))
+    void checkLatest($).catch(() => undefined)
+    $.clock.every(CHECK_EVERY, () => void checkLatest($).catch(() => undefined))
 
     return next(e)
   })
@@ -232,7 +249,7 @@ export const register: Register = on => {
     if (e.surface === 'desktop' || e.surface === 'mobile') {
       const { Svg } = $.ui.resolve(e)
       const working = list.filter(w => w.status === 'working').length
-      const scene = officeScene(list, Date.now(), true, await read($, total))
+      const scene = officeScene(list, Date.now(), true, await read($, total), undefined, { current: VERSION, latest: await read($, latest) })
       // ponytail: pane width guessed from its columns; tune PX_PER_COLUMN if it draws too small or too wide.
       // Wide enough for the pane, small enough that the desks fit its height.
       const byWidth = Math.min(900, Math.max(240, (e.viewport?.columns ?? 60) * PX_PER_COLUMN))
@@ -270,6 +287,7 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column" gap={1}>
         <Text bold>🏢 Çalışanlar ({busy.length})</Text>
+        <Text dimColor>{versionLabel(VERSION, await read($, latest)).text}</Text>
         {busy.length === 0 && <Text dimColor>Ofis şu an boş. Bir agent başlayınca masasına oturur.</Text>}
         {busy.map(desk)}
         {done.length > 0 && <Text bold>🕒 Bugün çıkanlar</Text>}
