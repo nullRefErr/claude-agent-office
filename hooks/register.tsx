@@ -16,7 +16,7 @@ const total = atom({ plugin: 'ofis', key: 'total' } as const, 0, { shape: 'total
 const latest = atom({ plugin: 'ofis', key: 'latest' } as const, '', { shape: 'latest-1' })
 
 // Background commands, drawn as machines in the server rack.
-const jobs = atom({ plugin: 'ofis', key: 'jobs' } as const, [], { shape: 'jobs-1' })
+const jobs = atom({ plugin: 'ofis', key: 'jobs' } as const, [], { shape: 'jobs-3' })
 const JOB_END: Record<string, Job['status']> = { completed: 'completed', failed: 'failed', killed: 'stopped', stopped: 'stopped' }
 const endJob = (id: string, status: Job['status']) => (list: Job[]) =>
   list.map(j => (j.id === id && j.status === 'running' ? { ...j, status, ended: Date.now() } : j))
@@ -29,10 +29,12 @@ const textOf = (content: unknown): string =>
       ? content.map(b => (typeof b === 'object' && b !== null && 'text' in b && typeof b.text === 'string' ? b.text : '')).join('\n')
       : ''
 
-const BACKGROUND_ID = /running in background with ID: (\w+)/
+const BACKGROUND_ID = /^Command running in background with ID: (\w+)/
 const NOTICE = /<task-id>([^<]+)<\/task-id>[\s\S]*?<status>([^<]+)<\/status>/g
 
 type History = { session: { messages: (args: { last: number }) => Promise<unknown> } } & Parameters<typeof update>[0]
+// Once per load of the module: the first draw after a reload recovers what is running.
+let recovered = false
 
 // Background commands started before the mod was loaded (or reloaded): read back
 // from the conversation, those whose end has not been reported yet.
@@ -47,6 +49,8 @@ const recoverJobs = async ($: History) => {
       const out = u.result as { backgroundTaskId?: unknown } | undefined
       const id = typeof out?.backgroundTaskId === 'string' ? out.backgroundTaskId : BACKGROUND_ID.exec(u.text ?? '')?.[1]
       if (u.tool === 'Bash' && id !== undefined) started.set(id, describe({ tool: 'Bash', ...u.input }) ?? 'Komut')
+      const stopped = u.input.task_id ?? u.input.shell_id
+      if (u.tool === 'TaskStop' && typeof stopped === 'string') ended.add(stopped)
     }
     const texts = [m.text ?? '', ...(m.toolResults ?? []).map(r => r.text)]
     for (const t of texts) for (const n of t.matchAll(NOTICE)) if (n[1] !== undefined) ended.add(n[1])
@@ -64,7 +68,7 @@ const ZOOM_MAX = 4
 const zoomBy = (factor: number) => (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z * factor * 100) / 100))
 
 // Keep in step with .claude-plugin/plugin.json: a hooks module cannot import JSON.
-export const VERSION = '0.12.1'
+export const VERSION = '0.12.2'
 const MANIFEST_URL = 'https://raw.githubusercontent.com/nullRefErr/claude-agent-office/main/.claude-plugin/plugin.json'
 const CHECK_EVERY = 6 * 60 * 60 * 1000
 
@@ -219,6 +223,7 @@ export const register: Register = on => {
     void $.ui.open({ id: PANE, title: TITLE })
     $.clock.every(3000, () => void sync($).catch(() => undefined))
     void checkLatest($).catch(() => undefined)
+    recovered = true
     void recoverJobs($).catch(() => undefined)
     $.clock.every(CHECK_EVERY, () => void checkLatest($).catch(() => undefined))
 
@@ -330,6 +335,10 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
+    if (!recovered) {
+      recovered = true
+      void recoverJobs($).catch(() => undefined)
+    }
     const list = await read($, workers)
 
     if (e.surface === 'desktop' || e.surface === 'mobile') {

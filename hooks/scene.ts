@@ -145,8 +145,10 @@ const SAYINGS = [
   'Kahve benden ☕', 'Muhteşem kod!', 'Hedef: sıfır bug 🎯', 'Gurur duyuyorum!',
 ]
 const STOP = 3
+// Speaks at one stop in SPEAK_EVERY; at the others he only looks.
+const SPEAK_EVERY = 3
 
-type Leg = { from: Point; to: Point; dur: number; say?: string; face: 'l' | 'r' }
+type Leg = { from: Point; to: Point; dur: number; say?: string; quiet?: boolean; face: 'l' | 'r' }
 
 const BORED = ['Çok sıkıldım... 🥱', 'Kimse yok mu?', 'Bir iş gelse bari 😩', 'Off, çok sıkıcı...']
 
@@ -170,7 +172,7 @@ const seatedBoss = (top: number, needed: Set<string>) => {
 }
 
 const idleManager = (top: number, now: number, needed: Set<string>) => {
-  const lines = BORED.map((t, k) => `<text x="8" y="-3.8" text-anchor="middle" class="boss-text bored" style="animation-delay:${phase(k * 4, 16, now)}s">${esc(t)}</text>`).join('')
+  const lines = BORED.map((t, k) => `<text x="8" y="-3.8" text-anchor="middle" class="boss-text bored" style="animation-delay:${phase(k * 15, 60, now)}s">${esc(t)}</text>`).join('')
   const bubble = `<g transform="translate(${AISLE + 34} ${top + 10})"><rect x="-20" y="-10" width="56" height="9" rx="4.5" class="boss-bg"/><path d="M-14 -1l-3 3l5 -2z" class="boss-bg"/>${lines}</g>`
   return `${bossDesk(top, seatedBoss(top, needed))}${bubble}`
 }
@@ -193,7 +195,7 @@ const manager = (rows: number, top: number, deskTop: number, now: number, needed
     at = to
   }
   const stop = (face: 'l' | 'r') => {
-    legs.push({ from: at, to: at, dur: STOP, say: SAYINGS[said++ % SAYINGS.length], face })
+    legs.push({ from: at, to: at, dur: STOP, say: SAYINGS[said % SAYINGS.length], quiet: said++ % SPEAK_EVERY !== 0, face })
   }
   go([side, seat[1]])
   go([side, front])
@@ -242,7 +244,7 @@ const manager = (rows: number, top: number, deskTop: number, now: number, needed
         : [0, 1, 2].map(f => `<g class="w${f}">${use(`mgrw${dir}${f}`, 0, 0)}</g>`).join('')
       const flip = dir === 'r' && leg.face === 'l'
       const body = flip ? `<g transform="translate(16 0) scale(-1 1)">${frames}</g>` : frames
-      const bubble = leg.say === undefined
+      const bubble = leg.say === undefined || leg.quiet === true
         ? ''
         : `<rect x="-20" y="-10" width="56" height="9" rx="4.5" class="boss-bg"/><path d="M6 -1l2 3l2 -3z" class="boss-bg"/><text x="8" y="-3.8" text-anchor="middle" class="boss-text">${esc(leg.say)}</text>`
       return `<g class="boss" style="animation:mg${i} ${total.toFixed(2)}s linear ${delay}s infinite">${body}${bubble}</g>`
@@ -536,7 +538,7 @@ ${card(w, cx, y + 70)}
 .card{fill:#1c1628;opacity:.92;stroke:#4a3d66;stroke-width:.4}.dot{fill:#5fe3a1}
 .name{font:600 4.6px sans-serif;fill:#f3eefc}.role{font:600 3.8px sans-serif;fill:#f2c46d}.tokens{font:600 3.8px sans-serif;fill:#9fc3ff}
 .usd{font:600 3.8px sans-serif;fill:#7fe0a8}.rule{stroke:#4a3d66;stroke-width:.3}.now{font:3.8px sans-serif;fill:#f3eefc}.detail{font:3.6px monospace;fill:#c9bde0}
-.bored{opacity:0;animation:bored 16s steps(1) infinite}@keyframes bored{0%{opacity:1}25%{opacity:0}}
+.bored{opacity:0;animation:bored 60s steps(1) infinite}@keyframes bored{0%{opacity:1}6.67%{opacity:0}}
 .tank-frame{fill:#2b2f3a}.tank-water{fill:#3f86d4}.tank-top{fill:#8fc3f2}.tank-sand{fill:#d9c08a}.tank-weed{fill:#3fae5a}.tank-rock{fill:#7b7f8c}
 .fish-eye{fill:#1b1b24}.bubble-dot{fill:#d8efff;animation:rise 3.3s linear infinite}@keyframes rise{from{transform:translateY(0);opacity:1}to{transform:translateY(-16px);opacity:0}}
 ${fishCss}
