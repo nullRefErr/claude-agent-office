@@ -443,6 +443,26 @@ const deskLamp = (x: number, y: number, lit: boolean) => `<g>
 <rect x="${x - 2}" y="${y - 4.2}" width="4" height=".8" class="${lit ? 'lamp-on' : 'lamp-off'}"/>
 </g>`
 
+// An orange tabby curled up asleep on a floor cushion, breathing slowly.
+const sleepingCat = (x: number, y: number, now: number) => `<g transform="translate(${x} ${y})">
+<ellipse cx="0" cy="3" rx="13" ry="3" class="cat-shadow"/>
+<rect x="-12" y="-4" width="24" height="8" rx="3" class="cushion"/>
+<rect x="-12" y="-4" width="24" height="2.5" rx="1.2" class="cushion-hi"/>
+<path d="M-12 -4l-1.5 -1M12 -4l1.5 -1M-12 4l-1.5 1M12 4l1.5 1" class="tassel"/>
+<circle cx="0" cy="0" r=".9" class="cushion-button"/>
+<g class="cat-breath" style="animation-delay:${phase(0, 4, now)}s">
+<ellipse cx="1" cy="-3.5" rx="7.5" ry="4" class="cat"/>
+<path d="M-2 -6.5h1.2M1 -7h1.2M4 -6.5h1.2" class="cat-stripe"/>
+<circle cx="-5" cy="-3.2" r="3.2" class="cat"/>
+<path d="M-7.6 -5.2l.3 -2.6l2 1.6zM-4.6 -6.2l1.2 -2.2l1.1 2.3z" class="cat"/>
+<path d="M-7.1 -5.6l.2 -1.4l1 .9z" class="cat-ear"/>
+<path d="M-6.9 -3.4q.6 .7 1.2 0M-4.5 -3.4q.6 .7 1.2 0" class="cat-eye" fill="none"/>
+<rect x="-5.6" y="-2" width=".8" height=".6" class="cat-nose"/>
+<path d="M8 -1.5q-2 2.5 -8 2.2q-4 -.2 -5 -1" class="cat-tail" fill="none"/>
+</g>
+<text x="-7" y="-8" class="zz cat-zz" style="animation-delay:${phase(1, 6, now)}s">z</text>
+</g>`
+
 // A standing lamp in the corner of the room.
 const floorLamp = (x: number, y: number) => `<g>
 <path d="M${x} ${y}v-26" class="floor-lamp-pole"/>
@@ -605,6 +625,10 @@ ${css.join('')}
 .sconce-plate{fill:#3a2618}.sconce-arm{stroke:#c99a4a;stroke-width:.8}.sconce-shade{fill:#f2c98a}.sconce-bulb{fill:#fff1c9}
 .lamp-base{fill:#3a2a1c}.lamp-arm{stroke:#3a2a1c;stroke-width:.7}.lamp-shade{fill:#2f5d3a}.lamp-off{fill:#2b2118}.lamp-on{fill:#ffe7a8}
 .floor-lamp-pole{stroke:#2e2218;stroke-width:.9}.floor-lamp-shade{fill:#e8c48a}
+.cushion{fill:#a8423a}.cushion-hi{fill:#c45a4c}.cushion-button{fill:#e0b04a}.tassel{stroke:#e0b04a;stroke-width:.7}.cat-shadow{fill:#1a0e05;opacity:.35}
+.cat{fill:#e8923a;stroke:#a85a22;stroke-width:.35}.cat-tail{stroke:#c9742c;stroke-width:2.2;stroke-linecap:round}.cat-stripe{stroke:#b8652a;stroke-width:.8;stroke-linecap:round}
+.cat-ear{fill:#f4b9a4;stroke:none}.cat-eye{stroke:#3a2214;stroke-width:.45;stroke-linecap:round}.cat-nose{fill:#d77a8a}.cat-zz{font-size:3.5px}
+.cat-breath{transform-box:fill-box;transform-origin:50% 100%;animation:breathe 4s ease-in-out infinite}@keyframes breathe{50%{transform:scaleY(1.06)}}
 .glow{mix-blend-mode:screen;animation:flicker 5s ease-in-out infinite}@keyframes flicker{50%{opacity:.85}}
 .title{font:600 6px sans-serif;fill:#fbf1e2}.headline{font:600 5.5px sans-serif;fill:#fbf1e2}
 .name{font:600 5px sans-serif;fill:#fbf1e2}.meta{font:4.2px sans-serif;fill:#d9c7ad}.mark{font:8px sans-serif}
@@ -646,6 +670,7 @@ ${body.join('\n')}
 ${boss}
 ${walkers.join('\n')}
 ${floorLamp(92, bossTop + 30)}
+${sleepingCat(40, bossTop + 30, now)}
 <rect width="${W}" height="${height}" fill="#1a0e05" opacity=".22"/>
 <rect width="${W}" height="${height}" fill="url(#vignette)"/>
 ${glow(64, 16, 22, 16, 1, 0)}
