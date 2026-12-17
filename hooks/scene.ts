@@ -1,6 +1,6 @@
 import type { Job, Stats, Worker } from '../types'
 import { SPRITES } from './sprites'
-import { barrel, cityWindow, desertWindow, floorPattern, lantern, lanternPost, lightGradients, minDark, navajoRug, neonLamp, neonPole, neonRunner, neonSign, neonTube, oilLamp, themeCss, wantedPosters } from './themes'
+import { barrel, cityWindow, desertWindow, floorPattern, hazardWalk, lantern, lanternPost, ledLight, ledPanel, lightGradients, minDark, missionConsole, navajoRug, neonLamp, neonPole, neonRunner, neonSign, neonTube, oilLamp, oxygenTank, porthole, themeCss, wantedPosters } from './themes'
 import type { ThemeId } from './themes'
 
 // A pixel-art office drawn as one vector SVG. Units are sprite pixels; the
@@ -557,6 +557,32 @@ const roomba = (points: readonly Point[], now: number, css: string[]) => {
 </g>`
 }
 
+// Each theme's props, in the same slots: the wall piece left of the whiteboard,
+// the two wall lights, the window, the cooler, the lamp by the manager, the
+// runner down the aisle, the desk lamps, and whether desks grow cacti.
+type Decor = {
+  wallArt: (x: number, y: number) => string
+  wallLight: (x: number, y: number, right: boolean) => string
+  window: (x: number, y: number, dark: number) => string
+  cooler: (x: number, y: number) => string
+  bossLamp: (x: number, y: number) => string
+  runner: (x: number, y: number, w: number, h: number) => string
+  deskLamp: (x: number, y: number, lit: boolean) => string
+  cacti: boolean
+}
+const decorOf = (theme: ThemeId): Decor => {
+  switch (theme) {
+    case 'cyberpunk':
+      return { wallArt: neonSign, wallLight: (x, y, right) => neonTube(x, y, right), window: x => cityWindow(x, 8), cooler: (x, y) => waterCooler(x, y), bossLamp: neonPole, runner: neonRunner, deskLamp: neonLamp, cacti: false }
+    case 'western':
+      return { wallArt: (x, y) => wantedPosters(x - 2, y - 2), wallLight: lantern, window: desertWindow, cooler: barrel, bossLamp: lanternPost, runner: navajoRug, deskLamp: oilLamp, cacti: true }
+    case 'uzay':
+      return { wallArt: missionConsole, wallLight: ledLight, window: x => porthole(x, 8), cooler: (x, y) => waterCooler(x, y), bossLamp: oxygenTank, runner: hazardWalk, deskLamp: ledPanel, cacti: false }
+    default:
+      return { wallArt: aquarium, wallLight: sconce, window: windowView, cooler: (x, y) => waterCooler(x, y), bossLamp: floorLamp, runner: (x, y, w, h) => persianRug(x, y, w, h), deskLamp, cacti: false }
+  }
+}
+
 // A standing lamp in the corner of the room.
 const floorLamp = (x: number, y: number) => `<g>
 <path d="M${x} ${y}v-26" class="floor-lamp-pole"/>
@@ -602,6 +628,7 @@ export const officeScene = (list: readonly Worker[], now = Date.now(), animate =
   }
   const bossTop = WALL + 8
   const dark = Math.max(minDark(theme), darkness(now))
+  const decor = decorOf(theme)
   const deskTop = bossTop + MGR_ZONE
   // The bottom of the office: the door workers walk in from.
   const loungeTop = deskTop + (desks / COLS) * CELL_H
@@ -618,7 +645,7 @@ export const officeScene = (list: readonly Worker[], now = Date.now(), animate =
   const rugW = 30
   const rugH = 84
   const rugArgs = [W / 2 - rugW / 2, (deskTop + loungeTop) / 2 - rugH / 2, rugW, rugH] as const
-  body.push(theme === 'cyberpunk' ? neonRunner(...rugArgs) : theme === 'western' ? navajoRug(...rugArgs) : persianRug(...rugArgs))
+  body.push(decor.runner(...rugArgs))
   // Round the edges of the room and down the aisle, under the desks' cards.
   const lane = deskTop - 4
   const floor = loungeTop - 8
@@ -631,8 +658,7 @@ export const officeScene = (list: readonly Worker[], now = Date.now(), animate =
     const lampX = i % 2 === 0 ? cx + 15 : cx - 15
     const lit = w?.status === 'working'
     if (lit) lights.push(glow(lampX, y + 26, 16, 11, 0.9, i * 0.7, 'lamp'))
-    const lamp = theme === 'cyberpunk' ? neonLamp(lampX, y + 26, lit) : theme === 'western' ? oilLamp(lampX, y + 26, lit) : deskLamp(lampX, y + 26, lit)
-    const plant = `${deskPlant(i % 2 === 0 ? cx - 20 : cx + 15, y + 28, theme === 'western' ? 1 : i)}${lamp}`
+    const plant = `${deskPlant(i % 2 === 0 ? cx - 20 : cx + 15, y + 28, decor.cacti ? 1 : i)}${decor.deskLamp(lampX, y + 26, lit)}`
 
     if (w === undefined) {
       body.push(`<g>${use('desk', cx - 24 + (i % 2 === 0 ? 2 : -2), y + 16)}${plant}${use('pc', cx - 8, y + 10)}${use('chair', cx - 8, y + 44)}</g>`)
@@ -765,19 +791,19 @@ ${versions.current === '' ? '' : (() => { const v = versionLabel(versions.curren
 ${Array.from({ length: Math.floor(W / 20) }, (_, k) => `<rect x="${k * 20 + 3}" y="${WALL - 13}" width="14" height="8" class="panel"/>`).join('')}
 <rect y="${WALL - 16}" width="${W}" height="1.5" class="rail"/>
 <rect y="${WALL - 3}" width="${W}" height="3" class="base"/>
-${theme === 'cyberpunk' ? `${neonTube(50, 14, false)}${neonTube(200, 14, true)}${cityWindow(169, 8)}${neonSign(8, 12)}` : theme === 'western' ? `${lantern(50, 14)}${lantern(200, 14)}${desertWindow(169, 8, dark)}${wantedPosters(6, 10)}` : `${sconce(50, 14)}${sconce(200, 14)}${windowView(169, 8, dark)}${aquarium(8, 12)}`}
+${decor.wallLight(50, 14, false)}${decor.wallLight(200, 14, true)}${decor.window(169, 8, dark)}${decor.wallArt(8, 12)}
 ${whiteboard(56, 6, stats)}
 ${wallClock(W / 2 + 14, 14, now)}
 ${wallCalendar(W / 2 + 26, 9, now)}
 ${use('shelf', W - 42, 9)}
-${theme === 'western' ? barrel(W - 13, WALL - 12) : waterCooler(W - 13, WALL - 12)}
+${decor.cooler(W - 13, WALL - 12)}
 <rect x="4" y="${WALL + 2}" width="68" height="9" rx="4.5" class="pill"/>
 <text x="38" y="${WALL + 8.4}" text-anchor="middle" class="headline">${headline}</text>
 ${serverRack(W - 46, bossTop - 4, jobs, now)}
 ${body.join('\n')}
 ${boss}
 ${walkers.join('\n')}
-${theme === 'cyberpunk' ? neonPole(92, bossTop + 30) : theme === 'western' ? lanternPost(92, bossTop + 30) : floorLamp(92, bossTop + 30)}
+${decor.bossLamp(92, bossTop + 30)}
 ${sleepingCat(40, bossTop + 30, now)}
 <rect width="${W}" height="${height}" fill="#fff1d2" opacity="${(0.07 * (1 - dark)).toFixed(3)}"/>
 <rect width="${W}" height="${height}" fill="#0d0703" opacity="${(0.04 + 0.4 * dark).toFixed(3)}"/>

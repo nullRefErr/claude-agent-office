@@ -1,12 +1,13 @@
 // The office's looks. 'klasik' is the warm, dim office the scene draws by
 // default; the others swap its colours, its floor, its light and a few props.
 
-export type ThemeId = 'klasik' | 'cyberpunk' | 'western'
+export type ThemeId = 'klasik' | 'cyberpunk' | 'western' | 'uzay'
 
 export const THEMES: readonly { id: ThemeId; name: string }[] = [
   { id: 'klasik', name: 'Klasik' },
   { id: 'cyberpunk', name: 'Cyberpunk' },
   { id: 'western', name: 'Western' },
+  { id: 'uzay', name: 'Uzay İstasyonu' },
 ]
 
 export const isTheme = (v: unknown): v is ThemeId => THEMES.some(t => t.id === v)
@@ -18,7 +19,9 @@ export const themeName = (id: ThemeId) => THEMES.find(t => t.id === id)?.name ??
 
 // Floor tile pattern, always id "tiles".
 export const floorPattern = (id: ThemeId) =>
-  id === 'cyberpunk'
+  id === 'uzay'
+    ? '<pattern id="tiles" width="20" height="20" patternUnits="userSpaceOnUse"><rect width="20" height="20" class="plank"/><rect x="1" y="1" width="18" height="18" rx="1" class="plank-hi"/><path d="M4 4h12M4 7h12M4 10h12M4 13h12M4 16h12" class="plank-line"/><rect x="1.5" y="1.5" width="1" height="1" class="nail"/><rect x="17.5" y="17.5" width="1" height="1" class="nail"/></pattern>'
+    : id === 'cyberpunk'
     ? '<pattern id="tiles" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" class="plank"/><path d="M0 .3h16M.3 0v16" class="plank-line"/><rect x="7.5" y="7.5" width="1" height="1" class="plank-hi"/></pattern>'
     : id === 'western'
       ? '<pattern id="tiles" width="40" height="12" patternUnits="userSpaceOnUse"><rect width="40" height="12" class="plank"/><rect width="40" height="1.2" class="plank-hi"/><path d="M0 5.8h40M0 11.8h40M14 0v6M34 6v6" class="plank-line"/><rect x="2" y="2.5" width=".8" height=".8" class="nail"/><rect x="12" y="2.5" width=".8" height=".8" class="nail"/><rect x="22" y="8.5" width=".8" height=".8" class="nail"/></pattern>'
@@ -26,18 +29,35 @@ export const floorPattern = (id: ThemeId) =>
 
 // The room light (#warm) and the desk lamps' light (#lamp).
 export const lightGradients = (id: ThemeId) => {
-  const [room, lamp] = id === 'cyberpunk' ? ['#ff3fd0', '#2fe8ff'] : id === 'western' ? ['#ffb04a', '#ffb04a'] : ['#ffc66e', '#ffc66e']
+  const [room, lamp] = id === 'cyberpunk' ? ['#ff3fd0', '#2fe8ff'] : id === 'uzay' ? ['#bfe4ff', '#6fd0ff'] : id === 'western' ? ['#ffb04a', '#ffb04a'] : ['#ffc66e', '#ffc66e']
   const g = (name: string, c: string) =>
     `<radialGradient id="${name}"><stop offset="0" stop-color="${c}" stop-opacity=".55"/><stop offset=".5" stop-color="${c}" stop-opacity=".18"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>`
   return `${g('warm', room)}${g('lamp', lamp)}`
 }
 
 // Cyberpunk is never brighter than dusk.
-export const minDark = (id: ThemeId) => (id === 'cyberpunk' ? 0.6 : 0)
+// The station keeps its own soft day-night cycle, never fully dark.
+export const minDark = (id: ThemeId) => (id === 'cyberpunk' ? 0.6 : id === 'uzay' ? 0.25 : 0)
 
 // Rules that override the scene's own, appended after them.
 export const themeCss = (id: ThemeId) =>
-  id === 'cyberpunk'
+  id === 'uzay'
+    ? `.wall{fill:#c9ced8}.wall-top{fill:#3a4150}.base{fill:#2a2f3a}.wainscot{fill:#9aa3b2}.rail{fill:#4fb3ff}.panel{stroke:#7d8696}
+.plank{fill:#5d6573}.plank-hi{fill:#6b7484}.plank-line{stroke:#555d6b;stroke-width:.6}.nail{fill:#3a4150}
+.pill{fill:#1c2230;opacity:.9}.headline,.title{fill:#e6f2ff}
+.card{fill:#141a26;stroke:#4fb3ff}.rule{stroke:#36425a}.role{fill:#ffcf5c}.name{fill:#eef6ff}.detail,.meta{fill:#a9b8cf}
+.bubble-bg{fill:#eef6ff;stroke:#2a3a5a}.bubble-text{fill:#1c2a44}.boss-bg{fill:#fff4c2;stroke:#2a3a5a}
+.cushion{fill:#e07a2a}.cushion-hi{fill:#f0954a}.cushion-button,.tassel{fill:#d9dde5;stroke:#d9dde5}
+.wb{fill:#0f1a2a}.wb-frame{fill:#7d8696}.wb-text{fill:#9fe0ff}.wb-star{fill:#ffcf5c}.wb-track{fill:#23324a}
+.cooler-body{fill:#e3e7ee}.cooler-top{fill:#9aa3b2}
+.port-rim{fill:#7d8696;stroke:#3a4150;stroke-width:.8}.port-space{fill:#060914}.port-bolt{fill:#3a4150}.star{fill:#ffffff}
+.earth{fill:#2f6bd6}.land{fill:#3fae5a}.cloud-w{fill:#f4f8fc;opacity:.8}.earth-spin{animation:spin 60s linear infinite;transform-box:fill-box;transform-origin:center}@keyframes spin{to{transform:rotate(360deg)}}
+.console{fill:#141a26;stroke:#7d8696;stroke-width:.6}.console-line{stroke:#4fe3a1;stroke-width:.5;fill:none}.console-dot{fill:#ffcf5c;animation:led 1.4s steps(1) infinite}.console-text{font:600 2.4px monospace;fill:#9fe0ff}
+.led-panel{fill:#e6f2ff}.led-panel-off{fill:#3a4150}.ceiling-led{fill:#e6f2ff}.ceiling-ring{fill:#7d8696}
+.tank{fill:#d9dde5;stroke:#7d8696;stroke-width:.5}.tank-band{fill:#e07a2a}.tank-text{font:700 2.6px sans-serif;fill:#3a4150}
+.hazard{fill:#2a2f3a}.hazard-y{fill:#ffcf3a}
+.win-frame,.win-sill{fill:#7d8696}.win-bar{stroke:#7d8696}`
+    : id === 'cyberpunk'
     ? `.wall{fill:#1b1c30}.wall-top{fill:#0c0d1a}.base{fill:#08080f}.wainscot{fill:#24263e}.rail{fill:#ff3fd0}.panel{stroke:#3a3d66}
 .plank{fill:#141526}.plank-line{stroke:#24274a;stroke-width:.6}.plank-hi{fill:#2fe8ff;opacity:.5}
 .pill{fill:#0c0d1a;opacity:.9}.headline,.title{fill:#aef4ff}
@@ -108,6 +128,54 @@ ${lit.map(([lx, ly], k) => `<rect x="${x + lx}" y="${y + ly}" width=".8" height=
 export const neonRunner = (x: number, y: number, w: number, h: number) => `<g>
 <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" class="strip"/>
 ${Array.from({ length: Math.floor(h / 10) }, (_, k) => `<rect x="${x + w / 2 - 1}" y="${y + 4 + k * 10}" width="2" height="2" class="strip-dot" style="animation-delay:-${(k * 0.3).toFixed(1)}s"/>`).join('')}
+</g>`
+
+// --- space station props
+
+// A mission console where the classic office keeps its fish tank: an orbit plot and readouts.
+export const missionConsole = (x: number, y: number) => `<g>
+<rect x="${x - 1}" y="${y - 1}" width="38" height="24" rx="1.5" class="console"/>
+<ellipse cx="${x + 11}" cy="${y + 11}" rx="8" ry="5" class="console-line"/>
+<circle cx="${x + 11}" cy="${y + 11}" r="2" class="earth"/>
+<circle cx="${x + 19}" cy="${y + 11}" r=".9" class="console-dot"/>
+<text x="${x + 22}" y="${y + 6}" class="console-text">ORB 412</text>
+<text x="${x + 22}" y="${y + 10}" class="console-text">O₂ %98</text>
+<text x="${x + 22}" y="${y + 14}" class="console-text">T +21°</text>
+<path d="M${x + 22} ${y + 19}l2 -2l2 1l2 -3l2 2l2 -1" class="console-line"/>
+</g>`
+
+// A round ceiling-style LED on the wall.
+export const ledLight = (x: number, y: number) => `<g><circle cx="${x}" cy="${y + 2}" r="3" class="ceiling-ring"/><circle cx="${x}" cy="${y + 2}" r="2" class="ceiling-led"/></g>`
+
+// A slim LED panel on a desk; dark when nobody works there.
+export const ledPanel = (x: number, y: number, lit: boolean) => `<rect x="${x - 3}" y="${y - 3}" width="6" height="2" rx=".5" class="${lit ? 'led-panel' : 'led-panel-off'}"/>`
+
+// An oxygen tank with a light on top, by the manager's desk.
+export const oxygenTank = (x: number, y: number) => `<g>
+<rect x="${x - 4}" y="${y - 22}" width="8" height="22" rx="3" class="tank"/>
+<rect x="${x - 4}" y="${y - 14}" width="8" height="2.5" class="tank-band"/>
+<text x="${x}" y="${y - 6}" text-anchor="middle" class="tank-text">O₂</text>
+<rect x="${x - 1}" y="${y - 26}" width="2" height="4" class="tank"/>
+<circle cx="${x}" cy="${y - 27}" r="1.6" class="ceiling-led"/>
+</g>`
+
+// A round porthole: stars and the Earth turning slowly.
+export const porthole = (x: number, y: number) => {
+  const cx = x + 8
+  const cy = y + 9
+  return `<g>
+<circle cx="${cx}" cy="${cy}" r="10.5" class="port-rim"/>
+<circle cx="${cx}" cy="${cy}" r="8" class="port-space"/>
+${[[-5, -4], [3, -6], [6, -1], [-2, 5], [-6, 2], [1, -2]].map(([sx, sy]) => `<rect x="${cx + (sx ?? 0)}" y="${cy + (sy ?? 0)}" width=".7" height=".7" class="star"/>`).join('')}
+<g class="earth-spin"><circle cx="${cx + 3}" cy="${cy + 4}" r="4.5" class="earth"/><path d="M${cx + 1} ${cy + 1}h3v2h-2v2h-2zM${cx + 4} ${cy + 5}h2v2h-2z" class="land"/><rect x="${cx}" y="${cy + 6}" width="4" height="1" class="cloud-w"/></g>
+${[0, 90, 180, 270].map(a => `<circle cx="${cx + 9.3 * Math.cos((a * Math.PI) / 180)}" cy="${cy + 9.3 * Math.sin((a * Math.PI) / 180)}" r=".7" class="port-bolt"/>`).join('')}
+</g>`
+}
+
+// A walkway with hazard stripes down the aisle in place of the rug.
+export const hazardWalk = (x: number, y: number, w: number, h: number) => `<g>
+<rect x="${x}" y="${y}" width="${w}" height="${h}" class="hazard"/>
+${Array.from({ length: Math.floor(h / 4) }, (_, k) => `<path d="M${x} ${y + k * 4 + 3}l3 -3h2l-3 3zM${x + w - 5} ${y + k * 4 + 3}l3 -3h2l-3 3z" class="hazard-y"/>`).join('')}
 </g>`
 
 // --- western props

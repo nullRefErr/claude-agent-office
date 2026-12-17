@@ -11,7 +11,7 @@ A Claude Code mod that shows the agents running in your session as pixel-art off
 - A server rack beside the manager's desk shows background commands (`run_in_background` Bash): one machine each, blinking while it runs, then green, red or grey when it ends, fading after two minutes.
 - A cozy, dim office: warm wood-panelled walls, a plank floor, brass wall sconces, a floor lamp, and a green desk lamp on each desk that lights up while someone works there.
 - The light follows your computer's clock: bright by day, dimming through the evening, darkest at night with the lamps glowing, and a window shows the matching sky.
-- Three themes, switched with the 🎨 button in the pane (hotkey `t`): Klasik (the cozy office), Cyberpunk (neon, a rainy city window, metal floor) and Western (saloon planks, wanted posters, oil lamps, a desert window).
+- Three themes, switched with the 🎨 button in the pane (hotkey `t`): Klasik (the cozy office), Cyberpunk (neon, a rainy city window, metal floor) and Western (saloon planks, wanted posters, oil lamps, a desert window) and Space Station (metal panels, a mission console, an oxygen tank, a porthole with the Earth turning).
 - A robot vacuum makes its rounds of the floor.
 - An orange tabby cat sleeps curled up on a cushion in the corner.
 - Each worker's card shows its token speed, errors, tool calls (reads, edits, commands) and lines added and removed.
