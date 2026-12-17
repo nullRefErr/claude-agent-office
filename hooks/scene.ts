@@ -1,5 +1,7 @@
 import type { Job, Stats, Worker } from '../types'
 import { SPRITES } from './sprites'
+import { barrel, cityWindow, desertWindow, floorPattern, lantern, lanternPost, lightGradients, minDark, navajoRug, neonLamp, neonPole, neonRunner, neonSign, neonTube, oilLamp, themeCss, wantedPosters } from './themes'
+import type { ThemeId } from './themes'
 
 // A pixel-art office drawn as one vector SVG. Units are sprite pixels; the
 // viewBox scales the whole scene to the pane's width with crisp edges.
@@ -495,8 +497,8 @@ ${extra}
 }
 
 // Warm light: a soft radial glow, screen-blended over the dimmed room.
-const glow = (x: number, y: number, rx: number, ry: number, strength = 1, delay = 0) =>
-  `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="url(#warm)" opacity="${strength}" class="glow" style="animation-delay:-${delay}s"/>`
+const glow = (x: number, y: number, rx: number, ry: number, strength = 1, delay = 0, light = 'warm') =>
+  `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="url(#${light})" opacity="${strength}" class="glow" style="animation-delay:-${delay}s"/>`
 
 // A brass wall sconce with a cream shade.
 const sconce = (x: number, y: number) => `<g>
@@ -534,6 +536,27 @@ const sleepingCat = (x: number, y: number, now: number) => `<g transform="transl
 <text x="-7" y="-8" class="zz cat-zz" style="animation-delay:${phase(1, 6, now)}s">z</text>
 </g>`
 
+// A robot vacuum cleaning its way round the floor in a loop, LED blinking.
+const ROOMBA_SPEED = 10
+const roomba = (points: readonly Point[], now: number, css: string[]) => {
+  const loop = [...points, points[0] ?? [0, 0]]
+  const lens = loop.slice(1).map(([x, y], i) => Math.abs(x - (loop[i]?.[0] ?? x)) + Math.abs(y - (loop[i]?.[1] ?? y)))
+  const total = lens.reduce((a, b) => a + b, 0)
+  let run = 0
+  const frames = loop.map(([x, y], i) => {
+    const at = i === 0 ? 0 : (run += lens[i - 1] ?? 0)
+    return `${((at / total) * 100).toFixed(3)}%{transform:translate(${x}px,${y}px)}`
+  })
+  const period = total / ROOMBA_SPEED
+  css.push(`@keyframes roomba{${frames.join('')}}`)
+  return `<g style="animation:roomba ${period.toFixed(1)}s linear ${(-((now / 1000) % period)).toFixed(2)}s infinite">
+<ellipse cx="0" cy="1.5" rx="5" ry="2" class="cat-shadow"/>
+<circle r="4.5" class="roomba"/><circle r="3.4" class="roomba-top"/>
+<rect x="-2.5" y="-4.4" width="5" height="1.2" rx=".6" class="roomba-bumper"/>
+<circle cx="1.6" cy="-1.4" r=".6" class="roomba-led"/>
+</g>`
+}
+
 // A standing lamp in the corner of the room.
 const floorLamp = (x: number, y: number) => `<g>
 <path d="M${x} ${y}v-26" class="floor-lamp-pole"/>
@@ -544,7 +567,7 @@ const floorLamp = (x: number, y: number) => `<g>
 // Hidden until the walk ends, then shown for good.
 const arrive = (content: string, at: number) => `<g class="arrive" style="animation-delay:${at.toFixed(2)}s">${content}</g>`
 
-export const officeScene = (list: readonly Worker[], now = Date.now(), animate = true, totalUsd = 0, level = animate ? 2 : 0, versions: Versions = { current: '', latest: '' }, jobs: readonly Job[] = [], stats: Stats = { cacheRead: 0, input: 0, day: { done: 0, ms: 0, files: 0 } }): { svg: string; width: number; height: number; desksHeight: number } => {
+export const officeScene = (list: readonly Worker[], now = Date.now(), animate = true, totalUsd = 0, level = animate ? 2 : 0, versions: Versions = { current: '', latest: '' }, jobs: readonly Job[] = [], stats: Stats = { cacheRead: 0, input: 0, day: { done: 0, ms: 0, files: 0 } }, theme: ThemeId = 'klasik'): { svg: string; width: number; height: number; desksHeight: number } => {
   // What moves, cut back step by step while the drawing is over the Svg source limit:
   // 2 everything, 1 no walking in, 0 the manager stands in the aisle too.
   const walks = level >= 2
@@ -578,7 +601,7 @@ export const officeScene = (list: readonly Worker[], now = Date.now(), animate =
     if (free !== undefined) sitter.set(free, w)
   }
   const bossTop = WALL + 8
-  const dark = darkness(now)
+  const dark = Math.max(minDark(theme), darkness(now))
   const deskTop = bossTop + MGR_ZONE
   // The bottom of the office: the door workers walk in from.
   const loungeTop = deskTop + (desks / COLS) * CELL_H
@@ -594,7 +617,12 @@ export const officeScene = (list: readonly Worker[], now = Date.now(), animate =
   // A rug in the middle of the office, between the desks.
   const rugW = 30
   const rugH = 84
-  body.push(persianRug(W / 2 - rugW / 2, (deskTop + loungeTop) / 2 - rugH / 2, rugW, rugH))
+  const rugArgs = [W / 2 - rugW / 2, (deskTop + loungeTop) / 2 - rugH / 2, rugW, rugH] as const
+  body.push(theme === 'cyberpunk' ? neonRunner(...rugArgs) : theme === 'western' ? navajoRug(...rugArgs) : persianRug(...rugArgs))
+  // Round the edges of the room and down the aisle, under the desks' cards.
+  const lane = deskTop - 4
+  const floor = loungeTop - 8
+  body.push(roomba([[W / 2, lane], [W / 2, floor], [W - 9, floor], [W - 9, lane], [9, lane], [9, floor], [W / 2, floor]], now, css))
 
   const lights: string[] = []
   for (let i = 0; i < desks; i++) {
@@ -602,8 +630,9 @@ export const officeScene = (list: readonly Worker[], now = Date.now(), animate =
     const w = sitter.get(i)
     const lampX = i % 2 === 0 ? cx + 15 : cx - 15
     const lit = w?.status === 'working'
-    if (lit) lights.push(glow(lampX, y + 26, 16, 11, 0.9, i * 0.7))
-    const plant = `${deskPlant(i % 2 === 0 ? cx - 20 : cx + 15, y + 28, i)}${deskLamp(lampX, y + 26, lit)}`
+    if (lit) lights.push(glow(lampX, y + 26, 16, 11, 0.9, i * 0.7, 'lamp'))
+    const lamp = theme === 'cyberpunk' ? neonLamp(lampX, y + 26, lit) : theme === 'western' ? oilLamp(lampX, y + 26, lit) : deskLamp(lampX, y + 26, lit)
+    const plant = `${deskPlant(i % 2 === 0 ? cx - 20 : cx + 15, y + 28, theme === 'western' ? 1 : i)}${lamp}`
 
     if (w === undefined) {
       body.push(`<g>${use('desk', cx - 24 + (i % 2 === 0 ? 2 : -2), y + 16)}${plant}${use('pc', cx - 8, y + 10)}${use('chair', cx - 8, y + 44)}</g>`)
@@ -707,6 +736,7 @@ ${css.join('')}
 .wb-ok{fill:#2f8a4a}.wb-warn{fill:#c27a12}.wb-bad{fill:#c0392b}.wb-dim{fill:#8a8478}.wb-ok-bar{fill:#3fae5a}.wb-warn-bar{fill:#e0a030}.wb-bad-bar{fill:#d64545}.wb-dim-bar{fill:#d9d4ca}.wb-marker{fill:#2f6bd6}
 .win-frame{fill:#5a3d27}.win-bar{stroke:#5a3d27;stroke-width:1}.win-sill{fill:#8a6440}
 .sky-day{fill:#8ec9f0}.sky-dusk{fill:#e8915a}.sky-night{fill:#1b2340}.sun{fill:#ffe27a}.sun-low{fill:#ffd36a}.cloud{fill:#f4f8fc}.moon{fill:#f2ecd0}.star{fill:#fff6c8}
+.roomba{fill:#2b2d33}.roomba-top{fill:#3d4048}.roomba-bumper{fill:#1b1c20}.roomba-led{fill:#5fe3a1;animation:led 1.6s steps(1) infinite}
 .glow{mix-blend-mode:screen;animation:flicker 5s ease-in-out infinite}@keyframes flicker{50%{opacity:.85}}
 .title{font:600 6px sans-serif;fill:#fbf1e2}.headline{font:600 5.5px sans-serif;fill:#fbf1e2}
 .name{font:600 5px sans-serif;fill:#fbf1e2}.meta{font:4.2px sans-serif;fill:#d9c7ad}.mark{font:8px sans-serif}
@@ -716,14 +746,15 @@ ${css.join('')}
 .scr1{animation:s1 1.2s steps(1) infinite}.scr2{animation:s2 1.2s steps(1) infinite}.scr3{animation:s3 1.2s steps(1) infinite}
 @keyframes s1{0%{opacity:1}33%{opacity:0}}@keyframes s2{0%{opacity:0}33%{opacity:1}66%{opacity:0}}@keyframes s3{0%{opacity:0}66%{opacity:1}}
 .bubble{animation:float 3s ease-in-out infinite}@keyframes float{50%{transform:translateY(-1px)}}
+${themeCss(theme)}
 </style>
 <defs>
 ${[...needed].map(symbol).join('\n')}
 <clipPath id="sleep-head"><rect width="16" height="${NECK}"/></clipPath>
 <clipPath id="sleep-body"><rect y="${NECK}" width="16" height="${32 - NECK}"/></clipPath>
 <pattern id="rugdots" width="4" height="4" patternUnits="userSpaceOnUse"><rect x="1" y="1" width="1" height="1" fill="#d9a441"/></pattern>
-<pattern id="tiles" width="60" height="10" patternUnits="userSpaceOnUse"><rect width="60" height="10" class="plank"/><rect width="22" height="5" class="plank-hi"/><rect x="38" y="5" width="22" height="5" class="plank-hi"/><path d="M0 4.8h60M0 9.8h60M22 0v5M52 0v5M8 5v5M38 5v5M3 2.4h12M27 2.2h18M14 7.4h16M42 7.6h10" class="plank-line"/></pattern>
-<radialGradient id="warm"><stop offset="0" stop-color="#ffc66e" stop-opacity=".55"/><stop offset=".5" stop-color="#ff9a3c" stop-opacity=".18"/><stop offset="1" stop-color="#ff9a3c" stop-opacity="0"/></radialGradient>
+${floorPattern(theme)}
+${lightGradients(theme)}
 <radialGradient id="vignette" cx=".5" cy=".45" r=".75"><stop offset=".45" stop-color="#140a04" stop-opacity="0"/><stop offset="1" stop-color="#140a04" stop-opacity=".6"/></radialGradient>
 </defs>
 <rect width="${W}" height="${height}" fill="url(#tiles)"/>
@@ -734,22 +765,19 @@ ${versions.current === '' ? '' : (() => { const v = versionLabel(versions.curren
 ${Array.from({ length: Math.floor(W / 20) }, (_, k) => `<rect x="${k * 20 + 3}" y="${WALL - 13}" width="14" height="8" class="panel"/>`).join('')}
 <rect y="${WALL - 16}" width="${W}" height="1.5" class="rail"/>
 <rect y="${WALL - 3}" width="${W}" height="3" class="base"/>
-${sconce(50, 14)}
-${sconce(200, 14)}
-${windowView(169, 8, dark)}
-${aquarium(8, 12)}
+${theme === 'cyberpunk' ? `${neonTube(50, 14, false)}${neonTube(200, 14, true)}${cityWindow(169, 8)}${neonSign(8, 12)}` : theme === 'western' ? `${lantern(50, 14)}${lantern(200, 14)}${desertWindow(169, 8, dark)}${wantedPosters(6, 10)}` : `${sconce(50, 14)}${sconce(200, 14)}${windowView(169, 8, dark)}${aquarium(8, 12)}`}
 ${whiteboard(56, 6, stats)}
 ${wallClock(W / 2 + 14, 14, now)}
 ${wallCalendar(W / 2 + 26, 9, now)}
 ${use('shelf', W - 42, 9)}
-${waterCooler(W - 13, WALL - 12)}
+${theme === 'western' ? barrel(W - 13, WALL - 12) : waterCooler(W - 13, WALL - 12)}
 <rect x="4" y="${WALL + 2}" width="68" height="9" rx="4.5" class="pill"/>
 <text x="38" y="${WALL + 8.4}" text-anchor="middle" class="headline">${headline}</text>
 ${serverRack(W - 46, bossTop - 4, jobs, now)}
 ${body.join('\n')}
 ${boss}
 ${walkers.join('\n')}
-${floorLamp(92, bossTop + 30)}
+${theme === 'cyberpunk' ? neonPole(92, bossTop + 30) : theme === 'western' ? lanternPost(92, bossTop + 30) : floorLamp(92, bossTop + 30)}
 ${sleepingCat(40, bossTop + 30, now)}
 <rect width="${W}" height="${height}" fill="#fff1d2" opacity="${(0.07 * (1 - dark)).toFixed(3)}"/>
 <rect width="${W}" height="${height}" fill="#0d0703" opacity="${(0.04 + 0.4 * dark).toFixed(3)}"/>
@@ -765,7 +793,7 @@ ${lights.join('')}
 
   // Past the Svg source limit the coffee corner sits still first, so the manager
   // and the walks stay; only if that is still too big does everything stop.
-  if (level > 0 && svg.length > 125000) return officeScene(list, now, animate, totalUsd, level - 1, versions, jobs, stats)
+  if (level > 0 && svg.length > 125000) return officeScene(list, now, animate, totalUsd, level - 1, versions, jobs, stats, theme)
 
   return { svg, width: W, height, desksHeight: loungeTop }
 }

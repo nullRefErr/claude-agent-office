@@ -3,6 +3,8 @@ import type { AgentInfo, Register } from 'claude-code'
 
 import type { Job, Stats, Worker } from '../types'
 import { MIN_DESKS, officeScene, versionLabel } from './scene'
+import { isTheme, nextTheme, themeName } from './themes'
+import type { ThemeId } from './themes'
 
 const PANE = 'ofis'
 const TITLE = 'Ofis'
@@ -122,6 +124,17 @@ const diffOf = (tool: string, args: Record<string, unknown>): Diff => {
 const quarter = atom({ plugin: 'ofis', key: 'quarter' } as const, 0, { shape: 'quarter-1' })
 const quarterNow = () => Math.floor(Date.now() / 900000)
 
+// The chosen look, kept in $.store so every session shows the same; the atom
+// mirrors it so a change redraws the pane.
+const theme = atom({ plugin: 'ofis', key: 'theme' } as const, 'klasik', { shape: 'theme-1' })
+const THEME_KEY = 'theme'
+const themeOf = (v: unknown): ThemeId => (isTheme(v) ? v : 'klasik')
+// Picks up a theme another session chose.
+const syncTheme = async ($: Store & Parameters<typeof update>[0]) => {
+  const stored = themeOf(await $.store.get(THEME_KEY))
+  if ((await read($, theme)) !== stored) await update($, theme, () => stored)
+}
+
 // The pane's zoom, 1 = the whole office fits.
 const zoom = atom({ plugin: 'ofis', key: 'zoom' } as const, 1, { shape: 'zoom-1' })
 const ZOOM_STEP = 1.25
@@ -130,7 +143,7 @@ const ZOOM_MAX = 4
 const zoomBy = (factor: number) => (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z * factor * 100) / 100))
 
 // Keep in step with .claude-plugin/plugin.json: a hooks module cannot import JSON.
-export const VERSION = '0.15.0'
+export const VERSION = '0.16.0'
 const MANIFEST_URL = 'https://raw.githubusercontent.com/nullRefErr/claude-agent-office/main/.claude-plugin/plugin.json'
 const CHECK_EVERY = 6 * 60 * 60 * 1000
 
@@ -276,6 +289,7 @@ const sync = async ($: Sync & Parameters<typeof update>[0]) => {
   const context = usage.context.percent === undefined ? undefined : Math.round(usage.context.percent)
   if ((await read($, stats)).context !== context) await update($, stats, s => ({ ...s, context }))
   await tally($, next)
+  await syncTheme($)
   // Writes only on a real change: every write redraws the pane, which flickers.
   if (next.length !== list.length || next.some((w, i) => w !== list[i])) {
     // ponytail: keeps the last 20 workers; older ones leave the office.
@@ -289,6 +303,7 @@ export const register: Register = on => {
     void $.ui.open({ id: PANE, title: TITLE })
     $.clock.every(3000, () => void sync($).catch(() => undefined))
     void checkLatest($).catch(() => undefined)
+    void syncTheme($).catch(() => undefined)
     recovered = true
     void recoverJobs($).catch(() => undefined)
     $.clock.every(60000, () => void (async () => { if ((await read($, quarter)) !== quarterNow()) await update($, quarter, quarterNow) })().catch(() => undefined))
@@ -434,12 +449,13 @@ export const register: Register = on => {
     }
     const list = await read($, workers)
     await read($, quarter)
+    const look = themeOf(await read($, theme))
 
     if (e.surface === 'desktop' || e.surface === 'mobile') {
       const { Svg, Box, Button, Text } = $.ui.resolve(e)
       const z = await read($, zoom)
       const working = list.filter(w => w.status === 'working').length
-      const scene = officeScene(list, Date.now(), true, await read($, total), undefined, { current: VERSION, latest: await read($, latest) }, await read($, jobs), await read($, stats))
+      const scene = officeScene(list, Date.now(), true, await read($, total), undefined, { current: VERSION, latest: await read($, latest) }, await read($, jobs), await read($, stats), look)
       // ponytail: pane width guessed from its columns; tune PX_PER_COLUMN if it draws too small or too wide.
       // Wide enough for the pane, small enough that the desks fit its height.
       const byWidth = Math.min(900, Math.max(240, (e.viewport?.columns ?? 60) * PX_PER_COLUMN))
@@ -453,6 +469,16 @@ export const register: Register = on => {
             <Text dimColor>%{Math.round(z * 100)}</Text>
             <Button key="zoom-in" label="+" hotkey="=" onPress={async () => void (await update($, zoom, zoomBy(ZOOM_STEP)))} />
             <Button key="zoom-fit" label="Sığdır" hotkey="0" onPress={async () => void (await update($, zoom, () => 1))} />
+            <Button
+              key="theme"
+              label={`🎨 ${themeName(look)}`}
+              hotkey="t"
+              onPress={async () => {
+                const next = nextTheme(themeOf(await read($, theme)))
+                await put($, THEME_KEY, next)
+                await update($, theme, () => next)
+              }}
+            />
           </Box>
           <Box overflowX="scroll">
             <Svg

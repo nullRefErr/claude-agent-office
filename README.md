@@ -11,6 +11,8 @@ A Claude Code mod that shows the agents running in your session as pixel-art off
 - A server rack beside the manager's desk shows background commands (`run_in_background` Bash): one machine each, blinking while it runs, then green, red or grey when it ends, fading after two minutes.
 - A cozy, dim office: warm wood-panelled walls, a plank floor, brass wall sconces, a floor lamp, and a green desk lamp on each desk that lights up while someone works there.
 - The light follows your computer's clock: bright by day, dimming through the evening, darkest at night with the lamps glowing, and a window shows the matching sky.
+- Three themes, switched with the 🎨 button in the pane (hotkey `t`): Klasik (the cozy office), Cyberpunk (neon, a rainy city window, metal floor) and Western (saloon planks, wanted posters, oil lamps, a desert window).
+- A robot vacuum makes its rounds of the floor.
 - An orange tabby cat sleeps curled up on a cushion in the corner.
 - Each worker's card shows its token speed, errors, tool calls (reads, edits, commands) and lines added and removed.
 - A whiteboard on the wall shows how full the context window is, the prompt-cache hit rate, today's finished agents, working time and edited files, and the agent type of the month.
@@ -43,6 +45,7 @@ In the desktop app: click + next to the prompt box, then Plugins, Add marketplac
 
 - It reads the start and end of each turn of the main conversation (with the first 40 characters of your message), Claude Code's own list of the session's agents (task, type, status, tokens and estimated cost), the tool each agent calls with that call's file name, command description or search text, and the session's estimated total cost.
 - It also reads the session's own conversation history when it loads, to find background commands still running, and the notification each background command sends when it ends.
+- It keeps the chosen theme in the plugin's own store, so every session shows the same one.
 - It keeps today's and this month's tallies (finished agent ids, working time, edited file paths, finished jobs per agent type) in the plugin's own store on this machine, shared by your sessions.
 - It keeps that list in the session's plugin state and draws it in a pane. It runs no commands and opens no files.
 - Once per session start and then every 6 hours it reads this repository's `.claude-plugin/plugin.json` from raw.githubusercontent.com to compare versions. That is a plain GET request; it sends nothing about you or your session.

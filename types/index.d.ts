@@ -50,6 +50,6 @@ export type Job = {
 
 declare module 'claude-code' {
   interface PluginState {
-    ofis: { workers: Shaped<Worker[]>; total: Shaped<number>; latest: Shaped<string>; zoom: Shaped<number>; jobs: Shaped<Job[]>; stats: Shaped<Stats>; quarter: Shaped<number> }
+    ofis: { workers: Shaped<Worker[]>; total: Shaped<number>; latest: Shaped<string>; zoom: Shaped<number>; jobs: Shaped<Job[]>; stats: Shaped<Stats>; quarter: Shaped<number>; theme: Shaped<string> }
   }
 }
