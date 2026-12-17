@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { AgentInfo, Register } from 'claude-code'
 
 import type { Worker } from '../types'
-import { officeScene, versionLabel } from './scene'
+import { MIN_DESKS, officeScene, versionLabel } from './scene'
 
 const PANE = 'ofis'
 const TITLE = 'Ofis'
@@ -16,7 +16,7 @@ const total = atom({ plugin: 'ofis', key: 'total' } as const, 0, { shape: 'total
 const latest = atom({ plugin: 'ofis', key: 'latest' } as const, '', { shape: 'latest-1' })
 
 // Keep in step with .claude-plugin/plugin.json: a hooks module cannot import JSON.
-export const VERSION = '0.7.0'
+export const VERSION = '0.9.0'
 const MANIFEST_URL = 'https://raw.githubusercontent.com/nullRefErr/claude-agent-office/main/.claude-plugin/plugin.json'
 const CHECK_EVERY = 6 * 60 * 60 * 1000
 
@@ -89,7 +89,7 @@ const ACTIVITY: Record<string, string> = {
 }
 
 const doing = (w: Worker) => {
-  if (w.status === 'completed') return '☕ işini bitirdi, kahve molasında'
+  if (w.status === 'completed') return '💤 işini bitirdi, masasında uyuyor'
   if (w.status === 'failed') return '😵 takıldı'
   if (w.status === 'stopped') return '🚪 erken çıktı'
   if (w.tool === undefined) return '🤔 düşünüyor'
@@ -117,11 +117,18 @@ type Sync = { agent: { list: () => Promise<AgentInfo[]> }; session: { usage: () 
 
 // Reconciles the office with the engine's own list of agents, so a missed event
 // never leaves a worker out or stuck at a desk.
-// The lowest desk no working worker holds.
-const freeDesk = (list: Worker[]) => {
-  const taken = new Set(list.filter(w => w.status === 'working').map(w => w.desk))
+// A desk for a worker starting now: the one it asks for if no one works there,
+// else the lowest empty desk, else the desk of whoever has slept longest, else a new one.
+const freeDesk = (list: Worker[], preferred?: number) => {
+  const working = new Set(list.filter(w => w.status === 'working').map(w => w.desk))
+  if (preferred !== undefined && !working.has(preferred)) return preferred
+  const sleepers = list.filter(w => w.status !== 'working' && w.desk !== undefined && !working.has(w.desk))
+  const held = new Set([...working, ...sleepers.map(w => w.desk)])
+  for (let i = 0; i < MIN_DESKS; i++) if (!held.has(i)) return i
+  const oldest = sleepers.sort((a, b) => (a.ended ?? 0) - (b.ended ?? 0))[0]
+  if (oldest?.desk !== undefined) return oldest.desk
   let i = 0
-  while (taken.has(i)) i++
+  while (working.has(i)) i++
   return i
 }
 
@@ -198,7 +205,7 @@ export const register: Register = on => {
         if (me?.status === 'working') return e.text === '' ? list : list.map(w => (w.id === MAIN ? { ...w, task: headline(e.text) } : w))
         const rest = list.filter(w => w.id !== MAIN)
         const task = e.text === '' ? me?.task ?? 'Devam ediyor' : headline(e.text)
-        const worker: Worker = { id: MAIN, type: 'Ana sohbet', task, status: 'working', started: Date.now(), desk: freeDesk(rest) }
+        const worker: Worker = { id: MAIN, type: 'Ana sohbet', task, status: 'working', started: Date.now(), desk: freeDesk(rest, me?.desk) }
         return [...rest, worker].slice(-20)
       })
     }

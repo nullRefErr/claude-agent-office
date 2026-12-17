@@ -2,11 +2,11 @@
 
 A Claude Code mod that shows the agents running in your session as pixel-art office workers.
 
-- The main conversation has its own worker: it sits down when you send a message and goes back for coffee when the reply is done.
+- The main conversation has its own worker: it wakes up when you send a message and dozes off at its desk when the reply is done.
 - The office has 12 desks in 4 columns and 3 rows; a new row is added when more agents work at once.
-- Each agent walks in from the coffee corner, sits at its own desk and types at its computer.
+- Each agent walks in through the door, sits at its own desk and types at its computer.
 - A speech bubble says what it is doing; a card under the desk shows its task, agent type, tokens, estimated cost (from `/cost`) and the file or command it is working on.
-- When an agent finishes it walks back to the coffee corner, where finished agents chat, read and sip coffee.
+- When an agent finishes it falls asleep at its desk, head down, with a "zZz" now and then. A new agent takes an empty desk first, otherwise the desk of whoever has slept longest.
 - A manager in a suit visits the desks where someone is working and cheers them on, and gets bored when the office is empty.
 - The wall has a fish tank with swimming fish, a clock showing your computer's local time and a calendar showing today's date.
 - The top right corner shows the mod's version and whether GitHub has a newer one.

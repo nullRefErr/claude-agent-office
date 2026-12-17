@@ -4,15 +4,20 @@ import { SPRITES } from './sprites'
 // A pixel-art office drawn as one vector SVG. Units are sprite pixels; the
 // viewBox scales the whole scene to the pane's width with crisp edges.
 
-// Four desks a row, in pairs either side of an aisle; at least three rows.
+// Four desks a row, pushed together two by two, with one aisle between the
+// pairs; at least three rows.
 const COLS = 4
 const MIN_ROWS = 3
-const CELL_W = 64
-const W = COLS * CELL_W
+const DESK_W = 48
+const MARGIN = 16
+const AISLE_W = 32
+const W = MARGIN * 2 + DESK_W * COLS + AISLE_W
+// Centre x of a desk column.
+const deskX = (col: number) => MARGIN + DESK_W / 2 + col * DESK_W + (col >= COLS / 2 ? AISLE_W : 0)
 const WALL = 44
 const CELL_H = 116
-// Sofas a row in the coffee corner, leaving room for the big plant.
-const LOUNGE_PER_ROW = Math.floor((W - 36) / 40)
+// The fewest desks the office has; register.tsx fills these before adding rows.
+export const MIN_DESKS = MIN_ROWS * COLS
 const CHARACTERS = 6
 
 const hash = (id: string) => {
@@ -70,23 +75,25 @@ const tokensText = (n: number | undefined) =>
 
 const usdText = (n: number | undefined) => `$${(n ?? 0).toFixed(2)}`
 
+const RESTING: Record<Worker['status'], string> = { working: '', completed: '💤 uyuyor', failed: '😵 takıldı', stopped: '🚪 erken çıktı' }
+
 // The card under a desk: who, what kind, what it spent and what it is on now.
-const card = (w: Worker, cx: number, y: number) => `<g>
-<rect x="${cx - 29}" y="${y}" width="58" height="40" rx="3" class="card"/>
-<circle cx="${cx - 24}" cy="${y + 6.2}" r="1.6" class="dot"/>
-<text x="${cx - 20.5}" y="${y + 8}" class="name">${esc(cut(w.task, 18))}</text>
-<text x="${cx - 26}" y="${y + 15}" class="role">${esc(cut(w.type, 14))} · ${minutes(w.started)}</text>
-<text x="${cx - 26}" y="${y + 22}" class="tokens">${tokensText(w.tokens)}</text>
-<text x="${cx + 26}" y="${y + 22}" text-anchor="end" class="usd">${usdText(w.usd)}</text>
-<line x1="${cx - 26}" y1="${y + 25.5}" x2="${cx + 26}" y2="${y + 25.5}" class="rule"/>
-<text x="${cx - 26}" y="${y + 31}" class="now">${esc(activity(w.tool))}</text>
-<text x="${cx - 26}" y="${y + 37}" class="detail">${esc(cut(w.detail ?? '', 24))}</text>
+const card = (w: Worker, cx: number, y: number) => `<g${w.status === 'working' ? '' : ' class="resting"'}>
+<rect x="${cx - 23}" y="${y}" width="46" height="40" rx="3" class="card"/>
+<circle cx="${cx - 19}" cy="${y + 6.2}" r="1.4" class="${w.status === 'working' ? 'dot' : 'dot-off'}"/>
+<text x="${cx - 16}" y="${y + 8}" class="name">${esc(cut(w.task, 14))}</text>
+<text x="${cx - 20.5}" y="${y + 15}" class="role">${esc(cut(w.type, 10))} · ${minutes(w.started)}</text>
+<text x="${cx - 20.5}" y="${y + 22}" class="tokens">${tokensText(w.tokens)}</text>
+<text x="${cx + 20.5}" y="${y + 22}" text-anchor="end" class="usd">${usdText(w.usd)}</text>
+<line x1="${cx - 20.5}" y1="${y + 25.5}" x2="${cx + 20.5}" y2="${y + 25.5}" class="rule"/>
+<text x="${cx - 20.5}" y="${y + 31}" class="now">${esc(w.status === 'working' ? activity(w.tool) : RESTING[w.status])}</text>
+<text x="${cx - 20.5}" y="${y + 37}" class="detail">${w.status === 'working' ? esc(cut(w.detail ?? '', 19)) : ''}</text>
 </g>`
 
 // Walking: sprite pixels per second, and the aisle between the two desk columns.
 const SPEED = 40
-// The aisle beside a desk column (sprite-left x): one between each pair of columns.
-const aisleOf = (col: number) => Math.floor(col / 2) * 2 * CELL_W + CELL_W - 8
+// The aisle every desk is reached by (sprite-left x): the one between the pairs.
+const aisleOf = (_col: number) => W / 2 - 8
 const AISLE = aisleOf(0)
 
 type Point = readonly [number, number]
@@ -119,40 +126,8 @@ const walker = (c: string, pts: readonly Point[], elapsed: number, uid: string, 
   return out.join('\n')
 }
 
-// The lounge: each sitter turns through four acts, its neighbour one act
-// behind, so two of them are chatting at once.
-const ACTS = ['chat', 'chat', 'read', 'coffee'] as const
-const ACT_SECONDS = 7
-const CHAT = ['😂', '☕?', '👍', '🎮 akşam?', '🍕', 'deploy?', '😅', 'bug çıktı!', '🏖️ tatil', 'haha', '🔥', 'toplantı?']
-
 // Negative delays tied to the clock, so a redraw does not restart a cycle.
 const phase = (offset: number, period: number, now: number) => (offset - (now / 1000) % period - 2 * period).toFixed(2)
-
-const lounger = (c: string, w: Worker, i: number, x: number, y: number, now: number, needed: Set<string>) => {
-  needed.add(`${c}sit`).add(`${c}r2`).add(`${c}f`).add(`${c}g`)
-  const cycle = ACTS.length * ACT_SECONDS
-  const armCup = w.status === 'completed' ? use('coffee', x + 22, y + 20) : ''
-  const h = hash(w.id)
-  const lines = [0, 1, 2].map(k => CHAT[(h + k * 5) % CHAT.length] ?? '')
-  const scenes: Record<(typeof ACTS)[number], string> = {
-    chat: `<g class="talk" style="animation-delay:${phase((i % 2) * 0.6, 1.2, now)}s">${use(`${c}f`, x + 8, y + 4)}</g>
-<g class="talk2" style="animation-delay:${phase((i % 2) * 0.6, 1.2, now)}s">${use(`${c}g`, x + 8, y + 4)}</g>
-<g class="say" style="animation-delay:${phase((i % 2) * 1.5, 3, now)}s">
-<rect x="${x + 12}" y="${y - 4}" width="26" height="8" rx="4" class="bubble-bg"/>
-${lines.map((t, k) => `<text x="${x + 25}" y="${y + 1.6}" text-anchor="middle" class="chat-text line" style="animation-delay:${phase(k * 3 + (i % 2) * 1.5, 9, now)}s">${esc(t)}</text>`).join('')}
-</g>${armCup}`,
-    read: `<g class="page" style="animation-delay:${phase(0, 1.6, now)}s">${use(`${c}sit`, x + 8, y + 4)}</g>
-<g class="page2" style="animation-delay:${phase(0, 1.6, now)}s">${use(`${c}r2`, x + 8, y + 4)}</g>${armCup}`,
-    coffee: `${use(`${c}f`, x + 8, y + 4)}
-<g class="sip" style="animation-delay:${phase(0, 4, now)}s">${use('coffee', x + 6, y + 18)}</g>`,
-  }
-
-  return ACTS.map((act, k) => {
-    // Act k shows while (phase + i) mod 4 == k.
-    const at = ((((k - i) % ACTS.length) + ACTS.length) % ACTS.length) * ACT_SECONDS
-    return `<g class="act" style="animation-delay:${phase(at, cycle, now)}s">${scenes[act]}</g>`
-  }).join('\n')
-}
 
 // The manager walks the aisle in a loop, stops beside each desk and cheers.
 const SAYINGS = [
@@ -201,8 +176,8 @@ const manager = (rows: number, deskTop: number, now: number, needed: Set<string>
       const aisle = aisleOf(col)
       go([at[0], lane])
       go([aisle, lane])
-      if (left) { go([col * CELL_W + CELL_W / 2 + 10, lane]); stop('l') }
-      if (right) { go([(col + 1) * CELL_W + CELL_W / 2 - 26, lane]); stop('r') }
+      if (left) { go([deskX(col) + 10, lane]); stop('l') }
+      if (right) { go([deskX(col + 1) - 26, lane]); stop('r') }
       go([aisle, lane])
     }
   }
@@ -373,18 +348,21 @@ const wallCalendar = (x: number, y: number, now: number) => {
 </g>`
 }
 
+// "z Z z" rising over a sleeper's head every few seconds, out of step between desks.
+const snore = (x: number, y: number, seed: number, now: number) =>
+  ['z', 'Z', 'z'].map((ch, k) => `<text x="${x + k * 3.2}" y="${y - k * 1.5}" class="zz zz${k}" style="animation-delay:${phase(k * 0.5 + (seed % 7) * 0.9, 6, now)}s">${ch}</text>`).join('')
+
 // Hidden until the walk ends, then shown for good.
 const arrive = (content: string, at: number) => `<g class="arrive" style="animation-delay:${at.toFixed(2)}s">${content}</g>`
 
-export const officeScene = (list: readonly Worker[], now = Date.now(), animate = true, totalUsd = 0, level = animate ? 3 : 0, versions: Versions = { current: '', latest: '' }): { svg: string; width: number; height: number; desksHeight: number } => {
+export const officeScene = (list: readonly Worker[], now = Date.now(), animate = true, totalUsd = 0, level = animate ? 2 : 0, versions: Versions = { current: '', latest: '' }): { svg: string; width: number; height: number; desksHeight: number } => {
   // What moves, cut back step by step while the drawing is over the Svg source limit:
-  // 3 everything, 2 the coffee corner sits still, 1 no walking in or out,
-  // 0 the manager stands in the aisle too.
-  const lively = level >= 3
+  // 2 everything, 1 no walking in, 0 the manager stands in the aisle too.
   const walks = level >= 2
   const patrols = level >= 1
   const busy = list.filter(w => w.status === 'working')
-  const done = list.filter(w => w.status !== 'working').slice(-6).reverse()
+  // Finished workers sleep at their desks, most recent first.
+  const resting = list.filter(w => w.status !== 'working').sort((a, b) => (b.ended ?? 0) - (a.ended ?? 0))
 
   // Desks: each worker keeps the one it was given; older records get the lowest free one.
   const deskOf = new Map<string, number>()
@@ -397,50 +375,71 @@ export const officeScene = (list: readonly Worker[], now = Date.now(), animate =
     while ([...deskOf.values()].includes(i)) i++
     deskOf.set(w.id, i)
   }
-  const back = (w: Worker) => walks && w.ended !== undefined && w.desk !== undefined && now - w.ended < 8000
-  const used = [...deskOf.values(), ...done.filter(back).map(w => w.desk ?? 0)]
-  const top = Math.max(1, ...used.map(i => i + 1))
-  // At least MIN_ROWS full rows.
-  const desks = Math.max(MIN_ROWS * COLS, Math.ceil(top / COLS) * COLS)
-  const sitter = new Map([...deskOf].map(([id, i]) => [i, busy.find(w => w.id === id)]))
+  const top = Math.max(1, ...[...deskOf.values()].map(i => i + 1))
+  // At least MIN_ROWS full rows; working workers add rows, sleepers never do.
+  const desks = Math.max(MIN_DESKS, Math.ceil(top / COLS) * COLS)
+  const sitter = new Map<number, Worker>()
+  for (const [id, i] of deskOf) {
+    const w = busy.find(b => b.id === id)
+    if (w !== undefined) sitter.set(i, w)
+  }
+  // A sleeper keeps its desk while it is free, else takes a free one; with none left it goes home.
+  for (const w of resting) {
+    const free = w.desk !== undefined && w.desk < desks && !sitter.has(w.desk) ? w.desk : [...Array(desks).keys()].find(i => !sitter.has(i))
+    if (free !== undefined) sitter.set(free, w)
+  }
   const deskTop = WALL + 14
+  // The bottom of the office: the door workers walk in from.
   const loungeTop = deskTop + (desks / COLS) * CELL_H
-  const loungeRows = Math.ceil(done.length / LOUNGE_PER_ROW)
-  const height = loungeTop + (done.length > 0 ? 16 + loungeRows * 58 : 0) + 6
+  const height = loungeTop + 6
 
   const needed = new Set(['floor', 'desk', 'pc', 'chair', 'shelf'])
   const cast = (w: Worker) => `c${hash(w.id) % CHARACTERS}`
   const body: string[] = []
   const walkers: string[] = []
   const css: string[] = []
-  const deskAt = (i: number) => [(i % COLS) * CELL_W + CELL_W / 2, deskTop + Math.floor(i / COLS) * CELL_H] as const
+  const deskAt = (i: number) => [deskX(i % COLS), deskTop + Math.floor(i / COLS) * CELL_H] as const
 
   // A rug in the middle of the office, between the desks.
-  const rugW = 64
+  const rugW = 30
   const rugH = 84
   body.push(persianRug(W / 2 - rugW / 2, (deskTop + loungeTop) / 2 - rugH / 2, rugW, rugH))
 
   for (let i = 0; i < desks; i++) {
     const [cx, y] = deskAt(i)
     const w = sitter.get(i)
-    const plant = deskPlant(i % COLS === 0 ? cx - 20 : cx + 15, y + 28, i)
+    const plant = deskPlant(i % 2 === 0 ? cx - 20 : cx + 15, y + 28, i)
 
     if (w === undefined) {
-      body.push(`<g>${use('desk', cx - 24, y + 16)}${plant}${use('pc', cx - 8, y + 10)}${use('chair', cx - 8, y + 44)}</g>`)
+      body.push(`<g>${use('desk', cx - 24 + (i % 2 === 0 ? 2 : -2), y + 16)}${plant}${use('pc', cx - 8, y + 10)}${use('chair', cx - 8, y + 44)}</g>`)
       continue
     }
 
     const c = cast(w)
+    if (w.status !== 'working') {
+      // Head down on the desk, screen off, snoring now and then.
+      needed.add(`${c}a`)
+      body.push(`<g>
+${use('desk', cx - 24 + (i % 2 === 0 ? 2 : -2), y + 16)}
+${plant}
+${use('pc', cx - 8, y + 10)}
+<g transform="translate(${cx - 8} ${y + 61}) scale(1 0.78) translate(0 -32)">${use(`${c}a`, 0, 0)}</g>
+${use('chair', cx - 8, y + 48)}
+${w.status === 'completed' ? snore(cx + 4, y + 33, hash(w.id), now) : `<text x="${cx + 6}" y="${y + 32}" class="mark">${w.status === 'failed' ? '😵' : '🚪'}</text>`}
+${card(w, cx, y + 70)}
+</g>`)
+      continue
+    }
     needed.add(`${c}a`).add(`${c}b`).add('pc1').add('pc2').add('pc3').add('chair')
     const delay = ((i % 4) * 0.15).toFixed(2)
-    // Walks in from the lounge, up the aisle, then along the row to the chair.
+    // Walks in at the door, up the aisle, then along the row to the chair.
     const aisle = aisleOf(i % COLS)
     const path: Point[] = [[aisle, loungeTop], [aisle, y + 40], [cx - 8, y + 40], [cx - 8, y + 30]]
     const elapsed = (now - w.started) / 1000
     const walking = walks && elapsed < length(path)
     if (walking) walkers.push(walker(c, path, elapsed, `i${i}`, needed, css))
     const seated = `<g class="bubble" style="animation-delay:${delay}s">
-<rect x="${cx - 27}" y="${y}" width="54" height="11" rx="5.5" class="bubble-bg"/>
+<rect x="${cx - 23}" y="${y}" width="46" height="11" rx="5.5" class="bubble-bg"/>
 <path d="M${cx - 6} ${y + 11}l2 3l2 -3z" class="bubble-bg"/>
 <text x="${cx}" y="${y + 7.8}" text-anchor="middle" class="bubble-text">${esc(activity(w.tool))}</text>
 </g>
@@ -450,7 +449,7 @@ export const officeScene = (list: readonly Worker[], now = Date.now(), animate =
 <g class="frame-a" style="animation-delay:${delay}s">${use(`${c}a`, cx - 8, y + 30)}</g>
 <g class="frame-b" style="animation-delay:${delay}s">${use(`${c}b`, cx - 8, y + 30)}</g>`
     body.push(`<g>
-${use('desk', cx - 24, y + 16)}
+${use('desk', cx - 24 + (i % 2 === 0 ? 2 : -2), y + 16)}
 ${plant}
 ${use('pc', cx - 8, y + 10)}
 ${walking ? arrive(seated, length(path) - elapsed) : seated}
@@ -459,57 +458,14 @@ ${card(w, cx, y + 70)}
 </g>`)
   }
 
-  if (done.length > 0) {
-    needed.add('sofa').add('coffee').add('bigplant')
-    body.push(`<rect x="0" y="${loungeTop}" width="${W}" height="${height - loungeTop}" class="rug"/>`)
-    body.push(`<text x="6" y="${loungeTop + 10}" class="title">☕ Kahve köşesi</text>`)
-    body.push(use('bigplant', W - 30, loungeTop + 2))
-    done.forEach((w, i) => {
-      const c = cast(w)
-      const x = 6 + (i % LOUNGE_PER_ROW) * 40
-      const y = loungeTop + 16 + Math.floor(i / LOUNGE_PER_ROW) * 58
-      const mark = w.status === 'failed' ? '😵' : '🚪'
-      const badge = w.status === 'completed' ? '' : `<text x="${x + 26}" y="${y + 10}" class="mark">${mark}</text>`
-      needed.add(`${c}sit`)
-      const seated = lively
-        ? `${lounger(c, w, i, x, y, now, needed)}${badge}`
-        : `${use(`${c}sit`, x + 8, y + 4)}${w.status === 'completed' ? use('coffee', x + 22, y + 20) : badge}`
-      let shown = seated
-      if (back(w)) {
-        // Walks from its chair down the aisle to its sofa.
-        const [cx, dy] = deskAt(w.desk ?? 0)
-        const aisle = aisleOf((w.desk ?? 0) % COLS)
-        const path: Point[] = [[cx - 8, dy + 30], [cx - 8, dy + 40], [aisle, dy + 40], [aisle, y + 4], [x + 8, y + 4]]
-        const elapsed = (now - (w.ended ?? now)) / 1000
-        if (elapsed < length(path)) {
-          walkers.push(walker(c, path, elapsed, `o${i}`, needed, css))
-          shown = arrive(seated, length(path) - elapsed)
-        }
-      }
-      body.push(`<g>
-${use('sofa', x, y + 16)}
-${shown}
-<text x="${x + 16}" y="${y + 46}" text-anchor="middle" class="lounge-name">${esc(cut(w.task, 14))}</text>
-<text x="${x + 16}" y="${y + 51.5}" text-anchor="middle" class="lounge-usd">${tokensText(w.tokens)} · ${usdText(w.usd)}</text>
-</g>`)
-    })
-  }
-
   const boss = busy.length === 0 ? idleManager(deskTop, now, needed) : !patrols ? standingManager(deskTop, needed) : manager(desks / COLS, deskTop, now, needed, css, new Set(deskOf.values()))
   const headline = `${busy.length === 0 ? 'Ofis boş' : `${busy.length} kişi çalışıyor`} · ${usdText(totalUsd)}`
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${height}" width="100%" height="100%" preserveAspectRatio="xMidYMin meet" shape-rendering="crispEdges">
 <style>
-.act{opacity:0;animation:act ${ACTS.length * ACT_SECONDS}s steps(1) infinite}@keyframes act{0%{opacity:1}${100 / ACTS.length}%{opacity:0}}
-.talk{animation:fa 1.2s steps(1) infinite}.talk2{animation:fb 1.2s steps(1) infinite}
-.page{animation:fa 1.6s steps(1) infinite}.page2{animation:fb 1.6s steps(1) infinite}
-.say{animation:fa 3s steps(1) infinite}.line{opacity:0;animation:line 9s steps(1) infinite}@keyframes line{0%{opacity:1}33.3%{opacity:0}}
-.sip{animation:sip 4s steps(1) infinite}@keyframes sip{0%{transform:translate(0,0)}60%{transform:translate(-1px,-5px)}85%{transform:translate(0,0)}}
-.chat-text{font:4.2px sans-serif;fill:#241b33}
 .card{fill:#1c1628;opacity:.92;stroke:#4a3d66;stroke-width:.4}.dot{fill:#5fe3a1}
 .name{font:600 4.6px sans-serif;fill:#f3eefc}.role{font:600 3.8px sans-serif;fill:#f2c46d}.tokens{font:600 3.8px sans-serif;fill:#9fc3ff}
 .usd{font:600 3.8px sans-serif;fill:#7fe0a8}.rule{stroke:#4a3d66;stroke-width:.3}.now{font:3.8px sans-serif;fill:#f3eefc}.detail{font:3.6px monospace;fill:#c9bde0}
-.lounge-usd{font:3.4px sans-serif;fill:#c9bde0}
 .bored{opacity:0;animation:bored 16s steps(1) infinite}@keyframes bored{0%{opacity:1}25%{opacity:0}}
 .tank-frame{fill:#2b2f3a}.tank-water{fill:#3f86d4}.tank-top{fill:#8fc3f2}.tank-sand{fill:#d9c08a}.tank-weed{fill:#3fae5a}.tank-rock{fill:#7b7f8c}
 .fish-eye{fill:#1b1b24}.bubble-dot{fill:#d8efff;animation:rise 3.3s linear infinite}@keyframes rise{from{transform:translateY(0);opacity:1}to{transform:translateY(-16px);opacity:0}}
@@ -526,6 +482,9 @@ ${fishCss}
 .ver{font:600 3.6px sans-serif}.ver-plain{fill:#c9bde0}.ver-ok{fill:#7fe0a8}.ver-old{fill:#ffcf5c}
 .cal-page{fill:#f7f3ea}.cal-stack{fill:#bdb4a4}.cal-stack2{fill:#ddd5c6}.cal-head{fill:#c0392b}
 .cal-month{font:700 2.2px sans-serif;fill:#fff}.cal-day{font:700 7px sans-serif;fill:#241b33}.cal-week{font:2.4px sans-serif;fill:#6b5f80}
+.zz{font:700 5px sans-serif;fill:#e6edff;stroke:#2f2542;stroke-width:.35;paint-order:stroke;opacity:0;animation:zz 6s linear infinite}.zz1{font-size:6.5px}
+@keyframes zz{0%{opacity:0;transform:translate(0,0)}8%{opacity:1}30%{opacity:.9;transform:translate(2px,-7px)}36%,100%{opacity:0;transform:translate(2px,-8px)}}
+.dot-off{fill:#7c7394}.resting{opacity:.8}
 .boss{opacity:0}.boss-bg{fill:#fff4c2;stroke:#2f2542;stroke-width:.6}.boss-text{font:600 4.2px sans-serif;fill:#241b33}
 .step{opacity:0}.arrive{opacity:0;animation:show .01s forwards}@keyframes show{from,to{opacity:1}}
 .w0{animation:w0 .45s steps(1) infinite}.w1{animation:w1 .45s steps(1) infinite}.w2{animation:w2 .45s steps(1) infinite}
@@ -533,7 +492,7 @@ ${fishCss}
 ${css.join('')}
 .wall{fill:#5b4a7a}.wall-top{fill:#463860}.base{fill:#2f2542}.rug{fill:#1f1930;opacity:.6}.pill{fill:#2f2542;opacity:.85}
 .title{font:600 6px sans-serif;fill:#f3eefc}.headline{font:600 5.5px sans-serif;fill:#f3eefc}
-.name{font:600 5px sans-serif;fill:#f3eefc}.meta{font:4.2px sans-serif;fill:#c9bde0}.mark{font:8px sans-serif}.lounge-name{font:4.2px sans-serif;fill:#f3eefc}
+.name{font:600 5px sans-serif;fill:#f3eefc}.meta{font:4.2px sans-serif;fill:#c9bde0}.mark{font:8px sans-serif}
 .bubble-bg{fill:#ffffff;stroke:#2f2542;stroke-width:.6}.bubble-text{font:5px sans-serif;fill:#241b33}
 .frame-a{animation:fa .5s steps(1) infinite}.frame-b{animation:fb .5s steps(1) infinite}
 @keyframes fa{0%{opacity:1}50%{opacity:0}}@keyframes fb{0%{opacity:0}50%{opacity:1}}
