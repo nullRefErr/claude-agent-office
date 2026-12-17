@@ -68,7 +68,7 @@ const ZOOM_MAX = 4
 const zoomBy = (factor: number) => (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z * factor * 100) / 100))
 
 // Keep in step with .claude-plugin/plugin.json: a hooks module cannot import JSON.
-export const VERSION = '0.12.2'
+export const VERSION = '0.13.0'
 const MANIFEST_URL = 'https://raw.githubusercontent.com/nullRefErr/claude-agent-office/main/.claude-plugin/plugin.json'
 const CHECK_EVERY = 6 * 60 * 60 * 1000
 

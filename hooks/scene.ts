@@ -423,6 +423,33 @@ ${Array.from({ length: RACK_SLOTS }, (_, k) => slot(k)).join('')}
 </g>`
 }
 
+// Warm light: a soft radial glow, screen-blended over the dimmed room.
+const glow = (x: number, y: number, rx: number, ry: number, strength = 1, delay = 0) =>
+  `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="url(#warm)" opacity="${strength}" class="glow" style="animation-delay:-${delay}s"/>`
+
+// A brass wall sconce with a cream shade.
+const sconce = (x: number, y: number) => `<g>
+<rect x="${x - 1.5}" y="${y + 3}" width="3" height="5" rx=".8" class="sconce-plate"/>
+<path d="M${x} ${y + 5.5}q0 -3 0 -4" class="sconce-arm" fill="none"/>
+<rect x="${x - 0.8}" y="${y + 0.5}" width="1.6" height="1.6" class="sconce-bulb"/>
+<path d="M${x - 3} ${y + 1}l1 -4h4l1 4z" class="sconce-shade"/>
+</g>`
+
+// A small green banker's lamp on a desk; lit while someone works there.
+const deskLamp = (x: number, y: number, lit: boolean) => `<g>
+<rect x="${x - 2}" y="${y}" width="4" height="1.2" class="lamp-base"/>
+<path d="M${x} ${y}v-4" class="lamp-arm"/>
+<path d="M${x - 3} ${y - 4}q3 -3 6 0z" class="lamp-shade"/>
+<rect x="${x - 2}" y="${y - 4.2}" width="4" height=".8" class="${lit ? 'lamp-on' : 'lamp-off'}"/>
+</g>`
+
+// A standing lamp in the corner of the room.
+const floorLamp = (x: number, y: number) => `<g>
+<path d="M${x} ${y}v-26" class="floor-lamp-pole"/>
+<rect x="${x - 3}" y="${y - 0.5}" width="6" height="1.5" rx=".7" class="lamp-base"/>
+<path d="M${x - 4} ${y - 26}l1.5 -6h5l1.5 6z" class="floor-lamp-shade"/>
+</g>`
+
 // Hidden until the walk ends, then shown for good.
 const arrive = (content: string, at: number) => `<g class="arrive" style="animation-delay:${at.toFixed(2)}s">${content}</g>`
 
@@ -465,7 +492,7 @@ export const officeScene = (list: readonly Worker[], now = Date.now(), animate =
   const loungeTop = deskTop + (desks / COLS) * CELL_H
   const height = loungeTop + 6
 
-  const needed = new Set(['floor', 'desk', 'pc', 'chair', 'shelf'])
+  const needed = new Set(['desk', 'pc', 'chair', 'shelf'])
   const cast = (w: Worker) => `c${hash(w.id) % CHARACTERS}`
   const body: string[] = []
   const walkers: string[] = []
@@ -477,10 +504,14 @@ export const officeScene = (list: readonly Worker[], now = Date.now(), animate =
   const rugH = 84
   body.push(persianRug(W / 2 - rugW / 2, (deskTop + loungeTop) / 2 - rugH / 2, rugW, rugH))
 
+  const lights: string[] = []
   for (let i = 0; i < desks; i++) {
     const [cx, y] = deskAt(i)
     const w = sitter.get(i)
-    const plant = deskPlant(i % 2 === 0 ? cx - 20 : cx + 15, y + 28, i)
+    const lampX = i % 2 === 0 ? cx + 15 : cx - 15
+    const lit = w?.status === 'working'
+    if (lit) lights.push(glow(lampX, y + 26, 16, 11, 0.9, i * 0.7))
+    const plant = `${deskPlant(i % 2 === 0 ? cx - 20 : cx + 15, y + 28, i)}${deskLamp(lampX, y + 26, lit)}`
 
     if (w === undefined) {
       body.push(`<g>${use('desk', cx - 24 + (i % 2 === 0 ? 2 : -2), y + 16)}${plant}${use('pc', cx - 8, y + 10)}${use('chair', cx - 8, y + 44)}</g>`)
@@ -535,9 +566,9 @@ ${card(w, cx, y + 70)}
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${height}" width="100%" height="100%" preserveAspectRatio="xMidYMin meet" shape-rendering="crispEdges">
 <style>
-.card{fill:#1c1628;opacity:.92;stroke:#4a3d66;stroke-width:.4}.dot{fill:#5fe3a1}
-.name{font:600 4.6px sans-serif;fill:#f3eefc}.role{font:600 3.8px sans-serif;fill:#f2c46d}.tokens{font:600 3.8px sans-serif;fill:#9fc3ff}
-.usd{font:600 3.8px sans-serif;fill:#7fe0a8}.rule{stroke:#4a3d66;stroke-width:.3}.now{font:3.8px sans-serif;fill:#f3eefc}.detail{font:3.6px monospace;fill:#c9bde0}
+.card{fill:#241a13;opacity:.92;stroke:#6b4e34;stroke-width:.4}.dot{fill:#5fe3a1}
+.name{font:600 4.6px sans-serif;fill:#fbf1e2}.role{font:600 3.8px sans-serif;fill:#f2c46d}.tokens{font:600 3.8px sans-serif;fill:#9fc3ff}
+.usd{font:600 3.8px sans-serif;fill:#7fe0a8}.rule{stroke:#6b4e34;stroke-width:.3}.now{font:3.8px sans-serif;fill:#f3eefc}.detail{font:3.6px monospace;fill:#d9c7ad}
 .bored{opacity:0;animation:bored 60s steps(1) infinite}@keyframes bored{0%{opacity:1}6.67%{opacity:0}}
 .tank-frame{fill:#2b2f3a}.tank-water{fill:#3f86d4}.tank-top{fill:#8fc3f2}.tank-sand{fill:#d9c08a}.tank-weed{fill:#3fae5a}.tank-rock{fill:#7b7f8c}
 .fish-eye{fill:#1b1b24}.bubble-dot{fill:#d8efff;animation:rise 3.3s linear infinite}@keyframes rise{from{transform:translateY(0);opacity:1}to{transform:translateY(-16px);opacity:0}}
@@ -551,27 +582,33 @@ ${fishCss}
 .cooler-water{fill:#5aa9e6}.cooler-shine{fill:#a9d6f5}.cooler-body{fill:#eef0f4}.cooler-top{fill:#c9ced8}.cooler-tray{fill:#7b8190}
 .cooler-cold{fill:#3b7fd6}.cooler-hot{fill:#d64545}
 .leaf{fill:#47a85a}.cactus{fill:#5f9e4a}.flower{fill:#ff7aa8}.pot{fill:#b5603b}
-.ver{font:600 3.6px sans-serif}.ver-plain{fill:#c9bde0}.ver-ok{fill:#7fe0a8}.ver-old{fill:#ffcf5c}
+.ver{font:600 3.6px sans-serif}.ver-plain{fill:#d9c7ad}.ver-ok{fill:#7fe0a8}.ver-old{fill:#ffcf5c}
 .cal-page{fill:#f7f3ea}.cal-stack{fill:#bdb4a4}.cal-stack2{fill:#ddd5c6}.cal-head{fill:#c0392b}
-.cal-month{font:700 2.2px sans-serif;fill:#fff}.cal-day{font:700 7px sans-serif;fill:#241b33}.cal-week{font:2.4px sans-serif;fill:#6b5f80}
-.zz{font:700 5px sans-serif;fill:#e6edff;stroke:#2f2542;stroke-width:.35;paint-order:stroke;opacity:0;animation:zz 6s linear infinite}.zz1{font-size:6.5px}
+.cal-month{font:700 2.2px sans-serif;fill:#fff}.cal-day{font:700 7px sans-serif;fill:#2a1a10}.cal-week{font:2.4px sans-serif;fill:#6b5f80}
+.zz{font:700 5px sans-serif;fill:#e6edff;stroke:#3a2618;stroke-width:.35;paint-order:stroke;opacity:0;animation:zz 6s linear infinite}.zz1{font-size:6.5px}
 @keyframes zz{0%{opacity:0;transform:translate(0,0)}8%{opacity:1}30%{opacity:.9;transform:translate(2px,-7px)}36%,100%{opacity:0;transform:translate(2px,-8px)}}
-.dot-off{fill:#7c7394}.resting{opacity:.8}
+.dot-off{fill:#8a7a66}.resting{opacity:.8}
 .card-out{animation:card-out ${CARD_STAYS + CARD_FADE}s linear forwards}@keyframes card-out{0%,${((CARD_STAYS / (CARD_STAYS + CARD_FADE)) * 100).toFixed(2)}%{opacity:1}100%{opacity:0}}
 .laptop{fill:#3b3f4a}.laptop-logo{fill:#c9ced8}.plate{fill:#d9a441;stroke:#7a5a1e;stroke-width:.4}.plate-text{font:700 3.4px sans-serif;fill:#3a2a10}
 .rack{fill:#22252e;stroke:#4a4f5c;stroke-width:.6}.rack-title{font:700 3px sans-serif;fill:#9aa3b5}.unit{fill:#363a46}.vent{fill:#2a2d36}
 .led-off{fill:#4a4f5c}.led-completed{fill:#5fe3a1}.led-failed{fill:#ff5c5c}.led-stopped{fill:#8a8fa0}
 .led-run{fill:#5fe3a1;animation:led 1s steps(1) infinite}@keyframes led{0%{fill:#5fe3a1}50%{fill:#f2c46d}}
-.job{font:600 3.2px sans-serif}.job-running{fill:#f3eefc}.job-completed{fill:#7fe0a8}.job-failed{fill:#ff8a8a}.job-stopped{fill:#a9a3b8}
-.boss{opacity:0}.boss-bg{fill:#fff4c2;stroke:#2f2542;stroke-width:.6}.boss-text{font:600 4.2px sans-serif;fill:#241b33}
+.job{font:600 3.2px sans-serif}.job-running{fill:#fbf1e2}.job-completed{fill:#7fe0a8}.job-failed{fill:#ff8a8a}.job-stopped{fill:#a9a3b8}
+.boss{opacity:0}.boss-bg{fill:#fff4c2;stroke:#3a2618;stroke-width:.6}.boss-text{font:600 4.2px sans-serif;fill:#2a1a10}
 .step{opacity:0}.arrive{opacity:0;animation:show .01s forwards}@keyframes show{from,to{opacity:1}}
 .w0{animation:w0 .45s steps(1) infinite}.w1{animation:w1 .45s steps(1) infinite}.w2{animation:w2 .45s steps(1) infinite}
 @keyframes w0{0%{opacity:1}33%{opacity:0}}@keyframes w1{0%{opacity:0}33%{opacity:1}66%{opacity:0}}@keyframes w2{0%{opacity:0}66%{opacity:1}}
 ${css.join('')}
-.wall{fill:#5b4a7a}.wall-top{fill:#463860}.base{fill:#2f2542}.rug{fill:#1f1930;opacity:.6}.pill{fill:#2f2542;opacity:.85}
-.title{font:600 6px sans-serif;fill:#f3eefc}.headline{font:600 5.5px sans-serif;fill:#f3eefc}
-.name{font:600 5px sans-serif;fill:#f3eefc}.meta{font:4.2px sans-serif;fill:#c9bde0}.mark{font:8px sans-serif}
-.bubble-bg{fill:#ffffff;stroke:#2f2542;stroke-width:.6}.bubble-text{font:5px sans-serif;fill:#241b33}
+.wall{fill:#7a5a40}.wall-top{fill:#4a3424}.base{fill:#3a2618}.rug{fill:#2a1a10;opacity:.6}.pill{fill:#2e1f15;opacity:.88}
+.wainscot{fill:#5a3d27}.rail{fill:#8a6440}.panel{fill:none;stroke:#4a3020;stroke-width:.6}
+.plank{fill:#5b3f2a}.plank-line{stroke:#47301f;stroke-width:.5}.plank-hi{fill:#614430}
+.sconce-plate{fill:#3a2618}.sconce-arm{stroke:#c99a4a;stroke-width:.8}.sconce-shade{fill:#f2c98a}.sconce-bulb{fill:#fff1c9}
+.lamp-base{fill:#3a2a1c}.lamp-arm{stroke:#3a2a1c;stroke-width:.7}.lamp-shade{fill:#2f5d3a}.lamp-off{fill:#2b2118}.lamp-on{fill:#ffe7a8}
+.floor-lamp-pole{stroke:#2e2218;stroke-width:.9}.floor-lamp-shade{fill:#e8c48a}
+.glow{mix-blend-mode:screen;animation:flicker 5s ease-in-out infinite}@keyframes flicker{50%{opacity:.85}}
+.title{font:600 6px sans-serif;fill:#fbf1e2}.headline{font:600 5.5px sans-serif;fill:#fbf1e2}
+.name{font:600 5px sans-serif;fill:#fbf1e2}.meta{font:4.2px sans-serif;fill:#d9c7ad}.mark{font:8px sans-serif}
+.bubble-bg{fill:#fff8ec;stroke:#3a2618;stroke-width:.6}.bubble-text{font:5px sans-serif;fill:#2a1a10}
 .frame-a{animation:fa .5s steps(1) infinite}.frame-b{animation:fb .5s steps(1) infinite}
 @keyframes fa{0%{opacity:1}50%{opacity:0}}@keyframes fb{0%{opacity:0}50%{opacity:1}}
 .scr1{animation:s1 1.2s steps(1) infinite}.scr2{animation:s2 1.2s steps(1) infinite}.scr3{animation:s3 1.2s steps(1) infinite}
@@ -583,13 +620,20 @@ ${[...needed].map(symbol).join('\n')}
 <clipPath id="sleep-head"><rect width="16" height="${NECK}"/></clipPath>
 <clipPath id="sleep-body"><rect y="${NECK}" width="16" height="${32 - NECK}"/></clipPath>
 <pattern id="rugdots" width="4" height="4" patternUnits="userSpaceOnUse"><rect x="1" y="1" width="1" height="1" fill="#d9a441"/></pattern>
-<pattern id="tiles" width="16" height="16" patternUnits="userSpaceOnUse">${use('floor', 0, 0)}</pattern>
+<pattern id="tiles" width="60" height="10" patternUnits="userSpaceOnUse"><rect width="60" height="10" class="plank"/><rect width="22" height="5" class="plank-hi"/><rect x="38" y="5" width="22" height="5" class="plank-hi"/><path d="M0 4.8h60M0 9.8h60M22 0v5M52 0v5M8 5v5M38 5v5M3 2.4h12M27 2.2h18M14 7.4h16M42 7.6h10" class="plank-line"/></pattern>
+<radialGradient id="warm"><stop offset="0" stop-color="#ffc66e" stop-opacity=".55"/><stop offset=".5" stop-color="#ff9a3c" stop-opacity=".18"/><stop offset="1" stop-color="#ff9a3c" stop-opacity="0"/></radialGradient>
+<radialGradient id="vignette" cx=".5" cy=".45" r=".75"><stop offset=".45" stop-color="#140a04" stop-opacity="0"/><stop offset="1" stop-color="#140a04" stop-opacity=".6"/></radialGradient>
 </defs>
 <rect width="${W}" height="${height}" fill="url(#tiles)"/>
 <rect width="${W}" height="${WALL}" class="wall"/>
 <rect width="${W}" height="6" class="wall-top"/>
 ${versions.current === '' ? '' : (() => { const v = versionLabel(versions.current, versions.latest); return `<text x="${W - 3}" y="4.4" text-anchor="end" class="ver ver-${v.tone}">${esc(v.text)}</text>` })()}
+<rect y="${WALL - 15}" width="${W}" height="12" class="wainscot"/>
+${Array.from({ length: Math.floor(W / 20) }, (_, k) => `<rect x="${k * 20 + 3}" y="${WALL - 13}" width="14" height="8" class="panel"/>`).join('')}
+<rect y="${WALL - 16}" width="${W}" height="1.5" class="rail"/>
 <rect y="${WALL - 3}" width="${W}" height="3" class="base"/>
+${sconce(64, 14)}
+${sconce(184, 14)}
 ${aquarium(8, 12)}
 ${wallClock(W / 2 - 4, 14, now)}
 ${wallCalendar(W / 2 + 8, 9, now)}
@@ -601,6 +645,14 @@ ${serverRack(W - 46, bossTop - 4, jobs, now)}
 ${body.join('\n')}
 ${boss}
 ${walkers.join('\n')}
+${floorLamp(92, bossTop + 30)}
+<rect width="${W}" height="${height}" fill="#1a0e05" opacity=".22"/>
+<rect width="${W}" height="${height}" fill="url(#vignette)"/>
+${glow(64, 16, 22, 16, 1, 0)}
+${glow(184, 16, 22, 16, 1, 2)}
+${glow(92, bossTop + 2, 22, 20, 0.9, 1)}
+${Array.from({ length: desks / COLS }, (_, r) => [0, 2].map(c => glow((deskX(c) + deskX(c + 1)) / 2, deskTop + r * CELL_H + 40, 50, 30, 0.45, r + c)).join('')).join('')}
+${lights.join('')}
 </svg>`
 
   // Past the Svg source limit the coffee corner sits still first, so the manager
