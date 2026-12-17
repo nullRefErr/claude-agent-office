@@ -118,6 +118,10 @@ const diffOf = (tool: string, args: Record<string, unknown>): Diff => {
   return { added: 0, removed: 0 }
 }
 
+// The quarter hour now; its change redraws the pane, so the light follows the time of day.
+const quarter = atom({ plugin: 'ofis', key: 'quarter' } as const, 0, { shape: 'quarter-1' })
+const quarterNow = () => Math.floor(Date.now() / 900000)
+
 // The pane's zoom, 1 = the whole office fits.
 const zoom = atom({ plugin: 'ofis', key: 'zoom' } as const, 1, { shape: 'zoom-1' })
 const ZOOM_STEP = 1.25
@@ -126,7 +130,7 @@ const ZOOM_MAX = 4
 const zoomBy = (factor: number) => (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z * factor * 100) / 100))
 
 // Keep in step with .claude-plugin/plugin.json: a hooks module cannot import JSON.
-export const VERSION = '0.14.1'
+export const VERSION = '0.15.0'
 const MANIFEST_URL = 'https://raw.githubusercontent.com/nullRefErr/claude-agent-office/main/.claude-plugin/plugin.json'
 const CHECK_EVERY = 6 * 60 * 60 * 1000
 
@@ -287,6 +291,7 @@ export const register: Register = on => {
     void checkLatest($).catch(() => undefined)
     recovered = true
     void recoverJobs($).catch(() => undefined)
+    $.clock.every(60000, () => void (async () => { if ((await read($, quarter)) !== quarterNow()) await update($, quarter, quarterNow) })().catch(() => undefined))
     $.clock.every(CHECK_EVERY, () => void checkLatest($).catch(() => undefined))
 
     return next(e)
@@ -428,6 +433,7 @@ export const register: Register = on => {
       void recoverJobs($).catch(() => undefined)
     }
     const list = await read($, workers)
+    await read($, quarter)
 
     if (e.surface === 'desktop' || e.surface === 'mobile') {
       const { Svg, Box, Button, Text } = $.ui.resolve(e)

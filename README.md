@@ -10,6 +10,7 @@ A Claude Code mod that shows the agents running in your session as pixel-art off
 - A manager in a suit has a desk in front of the team. While anyone works he leaves it now and then to visit their desks and cheer them on, resting at his desk between rounds; when the office is idle he sits at his desk and says he is bored.
 - A server rack beside the manager's desk shows background commands (`run_in_background` Bash): one machine each, blinking while it runs, then green, red or grey when it ends, fading after two minutes.
 - A cozy, dim office: warm wood-panelled walls, a plank floor, brass wall sconces, a floor lamp, and a green desk lamp on each desk that lights up while someone works there.
+- The light follows your computer's clock: bright by day, dimming through the evening, darkest at night with the lamps glowing, and a window shows the matching sky.
 - An orange tabby cat sleeps curled up on a cushion in the corner.
 - Each worker's card shows its token speed, errors, tool calls (reads, edits, commands) and lines added and removed.
 - A whiteboard on the wall shows how full the context window is, the prompt-cache hit rate, today's finished agents, working time and edited files, and the agent type of the month.

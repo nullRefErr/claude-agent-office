@@ -467,6 +467,33 @@ ${Array.from({ length: RACK_SLOTS }, (_, k) => slot(k)).join('')}
 </g>`
 }
 
+// How dark it is outside by the computer's local time: 0 by day (9:00-17:00),
+// 1 at night (21:00-5:00), ramping between.
+const darkness = (now: number) => {
+  const d = new Date(now)
+  const h = d.getHours() + d.getMinutes() / 60
+  if (h >= 9 && h < 17) return 0
+  if (h >= 21 || h < 5) return 1
+  return h >= 17 ? (h - 17) / 4 : (9 - h) / 4
+}
+
+// A small window whose sky follows the hour: blue by day, orange at dusk and dawn, stars at night.
+const windowView = (x: number, y: number, dark: number) => {
+  const sky = dark < 0.2 ? 'sky-day' : dark > 0.8 ? 'sky-night' : 'sky-dusk'
+  const extra = sky === 'sky-day'
+    ? `<circle cx="${x + 12}" cy="${y + 5}" r="2.2" class="sun"/><rect x="${x + 2}" y="${y + 9}" width="6" height="2" rx="1" class="cloud"/>`
+    : sky === 'sky-night'
+      ? `<circle cx="${x + 11.5}" cy="${y + 5}" r="2" class="moon"/><circle cx="${x + 12.4}" cy="${y + 4.4}" r="1.7" class="sky-night"/>${[[3, 3], [6, 8], [4, 13], [13, 12]].map(([sx, sy]) => `<rect x="${x + (sx ?? 0)}" y="${y + (sy ?? 0)}" width=".8" height=".8" class="star"/>`).join('')}`
+      : `<circle cx="${x + 8}" cy="${y + 15}" r="3" class="sun-low"/>`
+  return `<g>
+<rect x="${x - 1.5}" y="${y - 1.5}" width="19" height="21" rx=".8" class="win-frame"/>
+<rect x="${x}" y="${y}" width="16" height="18" class="${sky}"/>
+${extra}
+<path d="M${x + 8} ${y}v18M${x} ${y + 9}h16" class="win-bar"/>
+<rect x="${x - 2.5}" y="${y + 18}" width="21" height="1.6" class="win-sill"/>
+</g>`
+}
+
 // Warm light: a soft radial glow, screen-blended over the dimmed room.
 const glow = (x: number, y: number, rx: number, ry: number, strength = 1, delay = 0) =>
   `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="url(#warm)" opacity="${strength}" class="glow" style="animation-delay:-${delay}s"/>`
@@ -551,6 +578,7 @@ export const officeScene = (list: readonly Worker[], now = Date.now(), animate =
     if (free !== undefined) sitter.set(free, w)
   }
   const bossTop = WALL + 8
+  const dark = darkness(now)
   const deskTop = bossTop + MGR_ZONE
   // The bottom of the office: the door workers walk in from.
   const loungeTop = deskTop + (desks / COLS) * CELL_H
@@ -677,6 +705,8 @@ ${css.join('')}
 .counts{font:3.4px sans-serif;fill:#e8dcc8}.diff{font:600 3.4px monospace}.diff-add{fill:#7fe0a8}.diff-del{fill:#ff8a8a}
 .wb-frame{fill:#b8b2a6}.wb{fill:#f4f1ea}.wb-text{font:600 3.3px sans-serif;fill:#2a3a5a}.wb-star{font:700 3.3px sans-serif;fill:#a8461e}.wb-track{fill:#d9d4ca}
 .wb-ok{fill:#2f8a4a}.wb-warn{fill:#c27a12}.wb-bad{fill:#c0392b}.wb-dim{fill:#8a8478}.wb-ok-bar{fill:#3fae5a}.wb-warn-bar{fill:#e0a030}.wb-bad-bar{fill:#d64545}.wb-dim-bar{fill:#d9d4ca}.wb-marker{fill:#2f6bd6}
+.win-frame{fill:#5a3d27}.win-bar{stroke:#5a3d27;stroke-width:1}.win-sill{fill:#8a6440}
+.sky-day{fill:#8ec9f0}.sky-dusk{fill:#e8915a}.sky-night{fill:#1b2340}.sun{fill:#ffe27a}.sun-low{fill:#ffd36a}.cloud{fill:#f4f8fc}.moon{fill:#f2ecd0}.star{fill:#fff6c8}
 .glow{mix-blend-mode:screen;animation:flicker 5s ease-in-out infinite}@keyframes flicker{50%{opacity:.85}}
 .title{font:600 6px sans-serif;fill:#fbf1e2}.headline{font:600 5.5px sans-serif;fill:#fbf1e2}
 .name{font:600 5px sans-serif;fill:#fbf1e2}.meta{font:4.2px sans-serif;fill:#d9c7ad}.mark{font:8px sans-serif}
@@ -705,7 +735,8 @@ ${Array.from({ length: Math.floor(W / 20) }, (_, k) => `<rect x="${k * 20 + 3}" 
 <rect y="${WALL - 16}" width="${W}" height="1.5" class="rail"/>
 <rect y="${WALL - 3}" width="${W}" height="3" class="base"/>
 ${sconce(50, 14)}
-${sconce(184, 14)}
+${sconce(200, 14)}
+${windowView(169, 8, dark)}
 ${aquarium(8, 12)}
 ${whiteboard(56, 6, stats)}
 ${wallClock(W / 2 + 14, 14, now)}
@@ -720,13 +751,16 @@ ${boss}
 ${walkers.join('\n')}
 ${floorLamp(92, bossTop + 30)}
 ${sleepingCat(40, bossTop + 30, now)}
-<rect width="${W}" height="${height}" fill="#1a0e05" opacity=".22"/>
-<rect width="${W}" height="${height}" fill="url(#vignette)"/>
+<rect width="${W}" height="${height}" fill="#fff1d2" opacity="${(0.07 * (1 - dark)).toFixed(3)}"/>
+<rect width="${W}" height="${height}" fill="#0d0703" opacity="${(0.04 + 0.4 * dark).toFixed(3)}"/>
+<rect width="${W}" height="${height}" fill="url(#vignette)" opacity="${(0.35 + 0.65 * dark).toFixed(3)}"/>
+<g opacity="${(0.35 + 0.65 * dark).toFixed(3)}">
 ${glow(50, 16, 20, 16, 1, 0)}
-${glow(184, 16, 22, 16, 1, 2)}
+${glow(200, 16, 22, 16, 1, 2)}
 ${glow(92, bossTop + 2, 22, 20, 0.9, 1)}
 ${Array.from({ length: desks / COLS }, (_, r) => [0, 2].map(c => glow((deskX(c) + deskX(c + 1)) / 2, deskTop + r * CELL_H + 40, 50, 30, 0.45, r + c)).join('')).join('')}
 ${lights.join('')}
+</g>
 </svg>`
 
   // Past the Svg source limit the coffee corner sits still first, so the manager
