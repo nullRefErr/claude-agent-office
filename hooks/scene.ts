@@ -151,22 +151,41 @@ type Leg = { from: Point; to: Point; dur: number; say?: string; face: 'l' | 'r' 
 const BORED = ['Çok sıkıldım... 🥱', 'Kimse yok mu?', 'Bir iş gelse bari 😩', 'Off, çok sıkıcı...']
 
 // With nobody at a desk, the manager stands at the head of the aisle and sighs.
-const idleManager = (deskTop: number, now: number, needed: Set<string>) => {
+// The manager's own desk in front of the top row, facing the team: chair,
+// the manager when seated, the desk, a laptop seen from behind and a nameplate.
+const MGR_ZONE = 44
+const bossDesk = (top: number, seated: string) => `<g>
+${use('chair', AISLE, top + 2)}
+${seated}
+${use('desk', W / 2 - 24, top + 5)}
+<rect x="${W / 2 + 10}" y="${top + 15}" width="12" height="8" rx="1" class="laptop"/><rect x="${W / 2 + 15}" y="${top + 18}" width="2" height="2" class="laptop-logo"/>
+<rect x="${W / 2 + 8}" y="${top + 23}" width="16" height="1.5" class="laptop"/>
+${deskPlant(W / 2 - 21, top + 17, 1)}
+<rect x="${W / 2 - 11}" y="${top + 26}" width="22" height="6" rx="1" class="plate"/>
+<text x="${W / 2}" y="${top + 30.4}" text-anchor="middle" class="plate-text">MÜDÜR</text>
+</g>`
+const seatedBoss = (top: number, needed: Set<string>) => {
   needed.add('mgrwd1')
+  return use('mgrwd1', AISLE, top - 3)
+}
+
+const idleManager = (top: number, now: number, needed: Set<string>) => {
   const lines = BORED.map((t, k) => `<text x="8" y="-3.8" text-anchor="middle" class="boss-text bored" style="animation-delay:${phase(k * 4, 16, now)}s">${esc(t)}</text>`).join('')
-  return `<g transform="translate(${AISLE} ${deskTop + 36})">${use('mgrwd1', 0, 0)}<g><rect x="-20" y="-10" width="56" height="9" rx="4.5" class="boss-bg"/><path d="M6 -1l2 3l2 -3z" class="boss-bg"/>${lines}</g></g>`
+  const bubble = `<g transform="translate(${AISLE + 34} ${top + 10})"><rect x="-20" y="-10" width="56" height="9" rx="4.5" class="boss-bg"/><path d="M-14 -1l-3 3l5 -2z" class="boss-bg"/>${lines}</g>`
+  return `${bossDesk(top, seatedBoss(top, needed))}${bubble}`
 }
 
 // The manager waiting in the aisle, for a drawing too big to animate.
-const standingManager = (deskTop: number, needed: Set<string>) => {
-  needed.add('mgrwd1')
-  return `<g transform="translate(${AISLE} ${deskTop + 36})">${use('mgrwd1', 0, 0)}</g>`
-}
+const standingManager = (top: number, needed: Set<string>) => bossDesk(top, seatedBoss(top, needed))
 
 // Visits only the desks someone sits at.
-const manager = (rows: number, deskTop: number, now: number, needed: Set<string>, css: string[], occupied: ReadonlySet<number>) => {
+const manager = (rows: number, top: number, deskTop: number, now: number, needed: Set<string>, css: string[], occupied: ReadonlySet<number>) => {
   const legs: Leg[] = []
-  let at: Point = [AISLE, deskTop + 36]
+  // Leaves the desk round its right end, then down to the aisle.
+  const seat: Point = [AISLE, top - 3]
+  const side = AISLE + 30
+  const front = deskTop - 6
+  let at: Point = seat
   let said = 0
   const go = (to: Point) => {
     const dur = (Math.abs(to[0] - at[0]) + Math.abs(to[1] - at[1])) / SPEED
@@ -176,6 +195,9 @@ const manager = (rows: number, deskTop: number, now: number, needed: Set<string>
   const stop = (face: 'l' | 'r') => {
     legs.push({ from: at, to: at, dur: STOP, say: SAYINGS[said++ % SAYINGS.length], face })
   }
+  go([side, seat[1]])
+  go([side, front])
+  go([AISLE, front])
   for (let r = 0; r < rows; r++) {
     const lane = deskTop + r * CELL_H + 36
     for (let col = 0; col < COLS; col += 2) {
@@ -190,7 +212,10 @@ const manager = (rows: number, deskTop: number, now: number, needed: Set<string>
       go([aisle, lane])
     }
   }
-  go([AISLE, deskTop + 36])
+  go([AISLE, front])
+  go([side, front])
+  go([side, seat[1]])
+  go(seat)
 
   const total = legs.reduce((sum, leg) => sum + leg.dur, 0)
   const pct = (t: number) => ((t / total) * 100).toFixed(3)
@@ -405,7 +430,8 @@ export const officeScene = (list: readonly Worker[], now = Date.now(), animate =
     const free = w.desk !== undefined && w.desk < desks && !sitter.has(w.desk) ? w.desk : [...Array(desks).keys()].find(i => !sitter.has(i))
     if (free !== undefined) sitter.set(free, w)
   }
-  const deskTop = WALL + 14
+  const bossTop = WALL + 8
+  const deskTop = bossTop + MGR_ZONE
   // The bottom of the office: the door workers walk in from.
   const loungeTop = deskTop + (desks / COLS) * CELL_H
   const height = loungeTop + 6
@@ -475,7 +501,7 @@ ${card(w, cx, y + 70)}
 </g>`)
   }
 
-  const boss = busy.length === 0 ? idleManager(deskTop, now, needed) : !patrols ? standingManager(deskTop, needed) : manager(desks / COLS, deskTop, now, needed, css, new Set(deskOf.values()))
+  const boss = busy.length === 0 ? idleManager(bossTop, now, needed) : !patrols ? standingManager(bossTop, needed) : `${bossDesk(bossTop, '')}${manager(desks / COLS, bossTop, deskTop, now, needed, css, new Set(deskOf.values()))}`
   const headline = `${busy.length === 0 ? 'Ofis boş' : `${busy.length} kişi çalışıyor`} · ${usdText(totalUsd)}`
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${height}" width="100%" height="100%" preserveAspectRatio="xMidYMin meet" shape-rendering="crispEdges">
@@ -503,6 +529,7 @@ ${fishCss}
 @keyframes zz{0%{opacity:0;transform:translate(0,0)}8%{opacity:1}30%{opacity:.9;transform:translate(2px,-7px)}36%,100%{opacity:0;transform:translate(2px,-8px)}}
 .dot-off{fill:#7c7394}.resting{opacity:.8}
 .card-out{animation:card-out ${CARD_STAYS + CARD_FADE}s linear forwards}@keyframes card-out{0%,${((CARD_STAYS / (CARD_STAYS + CARD_FADE)) * 100).toFixed(2)}%{opacity:1}100%{opacity:0}}
+.laptop{fill:#3b3f4a}.laptop-logo{fill:#c9ced8}.plate{fill:#d9a441;stroke:#7a5a1e;stroke-width:.4}.plate-text{font:700 3.4px sans-serif;fill:#3a2a10}
 .boss{opacity:0}.boss-bg{fill:#fff4c2;stroke:#2f2542;stroke-width:.6}.boss-text{font:600 4.2px sans-serif;fill:#241b33}
 .step{opacity:0}.arrive{opacity:0;animation:show .01s forwards}@keyframes show{from,to{opacity:1}}
 .w0{animation:w0 .45s steps(1) infinite}.w1{animation:w1 .45s steps(1) infinite}.w2{animation:w2 .45s steps(1) infinite}
@@ -535,8 +562,8 @@ ${wallClock(W / 2 - 4, 14, now)}
 ${wallCalendar(W / 2 + 8, 9, now)}
 ${use('shelf', W - 42, 9)}
 ${waterCooler(W - 13, WALL - 12)}
-<rect x="${W / 2 - 34}" y="${WALL + 2}" width="68" height="9" rx="4.5" class="pill"/>
-<text x="${W / 2}" y="${WALL + 8.4}" text-anchor="middle" class="headline">${headline}</text>
+<rect x="4" y="${WALL + 2}" width="68" height="9" rx="4.5" class="pill"/>
+<text x="38" y="${WALL + 8.4}" text-anchor="middle" class="headline">${headline}</text>
 ${body.join('\n')}
 ${boss}
 ${walkers.join('\n')}

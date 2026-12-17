@@ -7,7 +7,7 @@ A Claude Code mod that shows the agents running in your session as pixel-art off
 - Each agent walks in through the door, sits at its own desk and types at its computer.
 - A speech bubble says what it is doing; a card under the desk shows its task, agent type, tokens, estimated cost (from `/cost`) and the file or command it is working on.
 - When an agent finishes it falls asleep at its desk, head down, with a "zZz" now and then. A new agent takes an empty desk first, otherwise the desk of whoever has slept longest. Its card fades out two minutes after it finishes.
-- A manager in a suit visits the desks where someone is working and cheers them on, and gets bored when the office is empty.
+- A manager in a suit has a desk in front of the team. While anyone works he leaves it to visit their desks and cheer them on; when the office is idle he sits at his desk and says he is bored.
 - The wall has a fish tank with swimming fish, a clock showing your computer's local time and a calendar showing today's date.
 - The top right corner shows the mod's version and whether GitHub has a newer one.
 - A Persian rug lies in the middle of the office, a water cooler stands by the wall, and each desk has a potted plant.
