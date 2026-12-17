@@ -183,7 +183,9 @@ const SAYINGS = [
 ]
 const STOP = 3
 // Speaks at one stop in SPEAK_EVERY; at the others he only looks.
-const SPEAK_EVERY = 3
+const SPEAK_EVERY = 4
+// After each round he sits at his own desk this many seconds before the next.
+const REST = 45
 
 type Leg = { from: Point; to: Point; dur: number; say?: string; quiet?: boolean; face: 'l' | 'r' }
 
@@ -256,13 +258,14 @@ const manager = (rows: number, top: number, deskTop: number, now: number, needed
   go([side, seat[1]])
   go(seat)
 
-  const total = legs.reduce((sum, leg) => sum + leg.dur, 0)
+  const walking = legs.reduce((sum, leg) => sum + leg.dur, 0)
+  const total = walking + REST
   const pct = (t: number) => ((t / total) * 100).toFixed(3)
   const delay = (-((now / 1000) % total)).toFixed(2)
   for (const d of ['d', 'u', 'r']) for (const f of [0, 1, 2]) needed.add(`mgrw${d}${f}`)
 
   let t = 0
-  return legs
+  const patrol = legs
     .map((leg, i) => {
       const [x0, y0] = leg.from
       const [x1, y1] = leg.to
@@ -287,6 +290,10 @@ const manager = (rows: number, top: number, deskTop: number, now: number, needed
       return `<g class="boss" style="animation:mg${i} ${total.toFixed(2)}s linear ${delay}s infinite">${body}${bubble}</g>`
     })
     .join('\n')
+  // Seated at his desk for the rest of the loop.
+  css.push(`@keyframes mgseat{0%,${pct(walking)}%{opacity:0}${Math.min(100, Number(pct(walking)) + 0.01).toFixed(3)}%,100%{opacity:1}}`)
+  const seated = `<g style="opacity:0;animation:mgseat ${total.toFixed(2)}s linear ${delay}s infinite">${seatedBoss(top, needed)}</g>`
+  return `${bossDesk(top, seated)}${patrol}`
 }
 
 // A wall-mounted fish tank: water, sand, weed, three fish swimming to and fro, rising bubbles.
@@ -618,7 +625,7 @@ ${card(w, cx, y + 70)}
 </g>`)
   }
 
-  const boss = busy.length === 0 ? idleManager(bossTop, now, needed) : !patrols ? standingManager(bossTop, needed) : `${bossDesk(bossTop, '')}${manager(desks / COLS, bossTop, deskTop, now, needed, css, new Set(deskOf.values()))}`
+  const boss = busy.length === 0 ? idleManager(bossTop, now, needed) : !patrols ? standingManager(bossTop, needed) : manager(desks / COLS, bossTop, deskTop, now, needed, css, new Set(deskOf.values()))
   const headline = `${busy.length === 0 ? 'Ofis boş' : `${busy.length} kişi çalışıyor`} · ${usdText(totalUsd)}`
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${height}" width="100%" height="100%" preserveAspectRatio="xMidYMin meet" shape-rendering="crispEdges">
