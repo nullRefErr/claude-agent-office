@@ -15,8 +15,15 @@ const total = atom({ plugin: 'ofis', key: 'total' } as const, 0, { shape: 'total
 // The newest version on GitHub, '' until it has been read.
 const latest = atom({ plugin: 'ofis', key: 'latest' } as const, '', { shape: 'latest-1' })
 
+// The pane's zoom, 1 = the whole office fits.
+const zoom = atom({ plugin: 'ofis', key: 'zoom' } as const, 1, { shape: 'zoom-1' })
+const ZOOM_STEP = 1.25
+const ZOOM_MIN = 0.5
+const ZOOM_MAX = 4
+const zoomBy = (factor: number) => (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z * factor * 100) / 100))
+
 // Keep in step with .claude-plugin/plugin.json: a hooks module cannot import JSON.
-export const VERSION = '0.9.0'
+export const VERSION = '0.10.1'
 const MANIFEST_URL = 'https://raw.githubusercontent.com/nullRefErr/claude-agent-office/main/.claude-plugin/plugin.json'
 const CHECK_EVERY = 6 * 60 * 60 * 1000
 
@@ -254,23 +261,34 @@ export const register: Register = on => {
     const list = await read($, workers)
 
     if (e.surface === 'desktop' || e.surface === 'mobile') {
-      const { Svg } = $.ui.resolve(e)
+      const { Svg, Box, Button, Text } = $.ui.resolve(e)
+      const z = await read($, zoom)
       const working = list.filter(w => w.status === 'working').length
       const scene = officeScene(list, Date.now(), true, await read($, total), undefined, { current: VERSION, latest: await read($, latest) })
       // ponytail: pane width guessed from its columns; tune PX_PER_COLUMN if it draws too small or too wide.
       // Wide enough for the pane, small enough that the desks fit its height.
       const byWidth = Math.min(900, Math.max(240, (e.viewport?.columns ?? 60) * PX_PER_COLUMN))
       const byHeight = ((e.viewport?.rows ?? 60) * PX_PER_ROW * scene.width) / scene.desksHeight
-      const width = Math.round(Math.max(200, Math.min(byWidth, byHeight)))
+      const width = Math.round(Math.max(200, Math.min(byWidth, byHeight)) * z)
 
       return (
-        <Svg
-          source={scene.svg}
-          width={width}
-          height={Math.round((width * scene.height) / scene.width)}
-          alt={`Ofis: ${working} agent çalışıyor`}
-          isInteractive
-        />
+        <Box flexDirection="column" gap={1}>
+          <Box flexDirection="row" gap={1} alignItems="center">
+            <Button key="zoom-out" label="−" hotkey="-" onPress={async () => void (await update($, zoom, zoomBy(1 / ZOOM_STEP)))} />
+            <Text dimColor>%{Math.round(z * 100)}</Text>
+            <Button key="zoom-in" label="+" hotkey="=" onPress={async () => void (await update($, zoom, zoomBy(ZOOM_STEP)))} />
+            <Button key="zoom-fit" label="Sığdır" hotkey="0" onPress={async () => void (await update($, zoom, () => 1))} />
+          </Box>
+          <Box overflowX="scroll">
+            <Svg
+              source={scene.svg}
+              width={width}
+              height={Math.round((width * scene.height) / scene.width)}
+              alt={`Ofis: ${working} agent çalışıyor`}
+              isInteractive
+            />
+          </Box>
+        </Box>
       )
     }
 

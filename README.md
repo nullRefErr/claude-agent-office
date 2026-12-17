@@ -6,14 +6,14 @@ A Claude Code mod that shows the agents running in your session as pixel-art off
 - The office has 12 desks in 4 columns and 3 rows; a new row is added when more agents work at once.
 - Each agent walks in through the door, sits at its own desk and types at its computer.
 - A speech bubble says what it is doing; a card under the desk shows its task, agent type, tokens, estimated cost (from `/cost`) and the file or command it is working on.
-- When an agent finishes it falls asleep at its desk, head down, with a "zZz" now and then. A new agent takes an empty desk first, otherwise the desk of whoever has slept longest.
+- When an agent finishes it falls asleep at its desk, head down, with a "zZz" now and then. A new agent takes an empty desk first, otherwise the desk of whoever has slept longest. Its card fades out two minutes after it finishes.
 - A manager in a suit visits the desks where someone is working and cheers them on, and gets bored when the office is empty.
 - The wall has a fish tank with swimming fish, a clock showing your computer's local time and a calendar showing today's date.
 - The top right corner shows the mod's version and whether GitHub has a newer one.
 - A Persian rug lies in the middle of the office, a water cooler stands by the wall, and each desk has a potted plant.
 - The headline shows how many agents are working and the session's estimated total cost.
 
-The pane opens when a session starts; `/ofis` opens it again. The interface text is in Turkish.
+The pane opens when a session starts; `/ofis` opens it again. The −, + and Sığdır buttons (or `-`, `=` and `0`) zoom between 50% and 400%. The interface text is in Turkish.
 
 ## Install
 

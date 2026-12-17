@@ -90,6 +90,15 @@ const card = (w: Worker, cx: number, y: number) => `<g${w.status === 'working' ?
 <text x="${cx - 20.5}" y="${y + 37}" class="detail">${w.status === 'working' ? esc(cut(w.detail ?? '', 19)) : ''}</text>
 </g>`
 
+// A finished worker's card stays CARD_STAYS seconds, then fades out over CARD_FADE.
+const CARD_STAYS = 120
+const CARD_FADE = 2
+const restingCard = (w: Worker, cx: number, y: number, now: number) => {
+  const since = (now - (w.ended ?? now)) / 1000
+  if (since >= CARD_STAYS + CARD_FADE) return ''
+  return `<g class="card-out" style="animation-delay:${(-since).toFixed(2)}s">${card(w, cx, y)}</g>`
+}
+
 // Walking: sprite pixels per second, and the aisle between the two desk columns.
 const SPEED = 40
 // The aisle every desk is reached by (sprite-left x): the one between the pairs.
@@ -352,6 +361,14 @@ const wallCalendar = (x: number, y: number, now: number) => {
 const snore = (x: number, y: number, seed: number, now: number) =>
   ['z', 'Z', 'z'].map((ch, k) => `<text x="${x + k * 3.2}" y="${y - k * 1.5}" class="zz zz${k}" style="animation-delay:${phase(k * 0.5 + (seed % 7) * 0.9, 6, now)}s">${ch}</text>`).join('')
 
+// A sleeper seen from behind: shoulders slumped, the head dropped forward and
+// over to one side onto the desk. The sprite is cut at the neck (row NECK).
+const NECK = 13
+const sleeper = (c: string, x: number, y: number, left: boolean) => `<g transform="translate(${x} ${y})">
+<g clip-path="url(#sleep-body)"><g transform="translate(0 1.5)">${use(`${c}a`, 0, 0)}</g></g>
+<g transform="translate(${left ? -2.5 : 2.5} 3) rotate(${left ? -38 : 38} 8 ${NECK})" clip-path="url(#sleep-head)">${use(`${c}a`, 0, 0)}</g>
+</g>`
+
 // Hidden until the walk ends, then shown for good.
 const arrive = (content: string, at: number) => `<g class="arrive" style="animation-delay:${at.toFixed(2)}s">${content}</g>`
 
@@ -423,10 +440,10 @@ export const officeScene = (list: readonly Worker[], now = Date.now(), animate =
 ${use('desk', cx - 24 + (i % 2 === 0 ? 2 : -2), y + 16)}
 ${plant}
 ${use('pc', cx - 8, y + 10)}
-<g transform="translate(${cx - 8} ${y + 61}) scale(1 0.78) translate(0 -32)">${use(`${c}a`, 0, 0)}</g>
+${sleeper(c, cx - 8, y + 30, i % 2 === 0)}
 ${use('chair', cx - 8, y + 48)}
 ${w.status === 'completed' ? snore(cx + 4, y + 33, hash(w.id), now) : `<text x="${cx + 6}" y="${y + 32}" class="mark">${w.status === 'failed' ? '😵' : '🚪'}</text>`}
-${card(w, cx, y + 70)}
+${restingCard(w, cx, y + 70, now)}
 </g>`)
       continue
     }
@@ -485,6 +502,7 @@ ${fishCss}
 .zz{font:700 5px sans-serif;fill:#e6edff;stroke:#2f2542;stroke-width:.35;paint-order:stroke;opacity:0;animation:zz 6s linear infinite}.zz1{font-size:6.5px}
 @keyframes zz{0%{opacity:0;transform:translate(0,0)}8%{opacity:1}30%{opacity:.9;transform:translate(2px,-7px)}36%,100%{opacity:0;transform:translate(2px,-8px)}}
 .dot-off{fill:#7c7394}.resting{opacity:.8}
+.card-out{animation:card-out ${CARD_STAYS + CARD_FADE}s linear forwards}@keyframes card-out{0%,${((CARD_STAYS / (CARD_STAYS + CARD_FADE)) * 100).toFixed(2)}%{opacity:1}100%{opacity:0}}
 .boss{opacity:0}.boss-bg{fill:#fff4c2;stroke:#2f2542;stroke-width:.6}.boss-text{font:600 4.2px sans-serif;fill:#241b33}
 .step{opacity:0}.arrive{opacity:0;animation:show .01s forwards}@keyframes show{from,to{opacity:1}}
 .w0{animation:w0 .45s steps(1) infinite}.w1{animation:w1 .45s steps(1) infinite}.w2{animation:w2 .45s steps(1) infinite}
@@ -502,6 +520,8 @@ ${css.join('')}
 </style>
 <defs>
 ${[...needed].map(symbol).join('\n')}
+<clipPath id="sleep-head"><rect width="16" height="${NECK}"/></clipPath>
+<clipPath id="sleep-body"><rect y="${NECK}" width="16" height="${32 - NECK}"/></clipPath>
 <pattern id="rugdots" width="4" height="4" patternUnits="userSpaceOnUse"><rect x="1" y="1" width="1" height="1" fill="#d9a441"/></pattern>
 <pattern id="tiles" width="16" height="16" patternUnits="userSpaceOnUse">${use('floor', 0, 0)}</pattern>
 </defs>
