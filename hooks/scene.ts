@@ -1,4 +1,4 @@
-import type { Job, Worker } from '../types'
+import type { Job, Stats, Worker } from '../types'
 import { SPRITES } from './sprites'
 
 // A pixel-art office drawn as one vector SVG. Units are sprite pixels; the
@@ -15,7 +15,7 @@ const W = MARGIN * 2 + DESK_W * COLS + AISLE_W
 // Centre x of a desk column.
 const deskX = (col: number) => MARGIN + DESK_W / 2 + col * DESK_W + (col >= COLS / 2 ? AISLE_W : 0)
 const WALL = 44
-const CELL_H = 116
+const CELL_H = 128
 // The fewest desks the office has; register.tsx fills these before adding rows.
 export const MIN_DESKS = MIN_ROWS * COLS
 const CHARACTERS = 6
@@ -79,16 +79,53 @@ const RESTING: Record<Worker['status'], string> = { working: '', completed: '�
 
 // The card under a desk: who, what kind, what it spent and what it is on now.
 const card = (w: Worker, cx: number, y: number) => `<g${w.status === 'working' ? '' : ' class="resting"'}>
-<rect x="${cx - 23}" y="${y}" width="46" height="40" rx="3" class="card"/>
+<rect x="${cx - 23}" y="${y}" width="46" height="53" rx="3" class="card"/>
 <circle cx="${cx - 19}" cy="${y + 6.2}" r="1.4" class="${w.status === 'working' ? 'dot' : 'dot-off'}"/>
 <text x="${cx - 16}" y="${y + 8}" class="name">${esc(cut(w.task, 14))}</text>
 <text x="${cx - 20.5}" y="${y + 15}" class="role">${esc(cut(w.type, 10))} · ${minutes(w.started)}</text>
 <text x="${cx - 20.5}" y="${y + 22}" class="tokens">${tokensText(w.tokens)}</text>
 <text x="${cx + 20.5}" y="${y + 22}" text-anchor="end" class="usd">${usdText(w.usd)}</text>
-<line x1="${cx - 20.5}" y1="${y + 25.5}" x2="${cx + 20.5}" y2="${y + 25.5}" class="rule"/>
-<text x="${cx - 20.5}" y="${y + 31}" class="now">${esc(w.status === 'working' ? activity(w.tool) : RESTING[w.status])}</text>
-<text x="${cx - 20.5}" y="${y + 37}" class="detail">${w.status === 'working' ? esc(cut(w.detail ?? '', 19)) : ''}</text>
+<text x="${cx - 20.5}" y="${y + 28.5}" class="speed">${w.status === 'working' ? speedText(w) : ''}</text>
+<text x="${cx + 20.5}" y="${y + 28.5}" text-anchor="end" class="${(w.errors ?? 0) > 0 ? 'errs' : 'errs-none'}">⚠ ${w.errors ?? 0}</text>
+<line x1="${cx - 20.5}" y1="${y + 31.5}" x2="${cx + 20.5}" y2="${y + 31.5}" class="rule"/>
+<text x="${cx - 20.5}" y="${y + 37.5}" class="counts">📄${w.reads ?? 0} ✏️${w.edits ?? 0} ⌨️${w.runs ?? 0}</text>
+<text x="${cx + 20.5}" y="${y + 37.5}" text-anchor="end" class="diff"><tspan class="diff-add">+${w.added ?? 0}</tspan> <tspan class="diff-del">−${w.removed ?? 0}</tspan></text>
+<text x="${cx - 20.5}" y="${y + 43.5}" class="now">${esc(w.status === 'working' ? activity(w.tool) : RESTING[w.status])}</text>
+<text x="${cx - 20.5}" y="${y + 49.5}" class="detail">${w.status === 'working' ? esc(cut(w.detail ?? '', 19)) : ''}</text>
 </g>`
+
+// Tokens a minute since the worker started; blank in its first half minute.
+const speedText = (w: Worker) => {
+  const mins = (Date.now() - w.started) / 60000
+  if (w.tokens === undefined || mins < 0.5) return ''
+  const rate = w.tokens / mins
+  return `⚡ ${rate >= 1000 ? `${(rate / 1000).toFixed(1)}K` : Math.round(rate)}/dk`
+}
+
+// The whiteboard on the wall: context window, prompt cache, today and the month's best.
+const hm = (ms: number) => {
+  const m = Math.round(ms / 60000)
+  return m >= 60 ? `${Math.floor(m / 60)}sa ${m % 60}dk` : `${m}dk`
+}
+const whiteboard = (x: number, y: number, st: Stats) => {
+  const ctx = st.context
+  const tone = ctx === undefined ? 'wb-dim' : ctx < 60 ? 'wb-ok' : ctx < 85 ? 'wb-warn' : 'wb-bad'
+  const cache = st.input > 0 ? `%${Math.round((st.cacheRead / st.input) * 100)}` : '—'
+  const row = (k: number, text: string, cls = 'wb-text') => `<text x="${x + 3}" y="${y + 6 + k * 4.7}" class="${cls}">${text}</text>`
+  return `<g>
+<rect x="${x - 1}" y="${y - 1}" width="64" height="29" rx="1" class="wb-frame"/>
+<rect x="${x}" y="${y}" width="62" height="27" class="wb"/>
+${row(0, 'Bağlam')}
+<rect x="${x + 17}" y="${y + 3.4}" width="26" height="3" rx=".6" class="wb-track"/>
+<rect x="${x + 17}" y="${y + 3.4}" width="${(26 * Math.min(100, ctx ?? 0)) / 100}" height="3" rx=".6" class="${tone}-bar"/>
+<text x="${x + 59}" y="${y + 6}" text-anchor="end" class="wb-text ${tone}">${ctx === undefined ? '—' : `%${ctx}`}</text>
+${row(1, `Önbellek ${cache}`)}
+${row(2, `Bugün: ${st.day.done} iş · ${hm(st.day.ms)}`)}
+${row(3, `${st.day.files} dosya düzenlendi`)}
+${row(4, st.star === undefined ? '🏆 Ayın çalışanı: —' : `🏆 ${esc(cut(st.star.type, 14))} ×${st.star.count}`, 'wb-star')}
+<rect x="${x + 44}" y="${y + 25}" width="8" height="1.5" class="wb-marker"/>
+</g>`
+}
 
 // A finished worker's card stays CARD_STAYS seconds, then fades out over CARD_FADE.
 const CARD_STAYS = 120
@@ -473,7 +510,7 @@ const floorLamp = (x: number, y: number) => `<g>
 // Hidden until the walk ends, then shown for good.
 const arrive = (content: string, at: number) => `<g class="arrive" style="animation-delay:${at.toFixed(2)}s">${content}</g>`
 
-export const officeScene = (list: readonly Worker[], now = Date.now(), animate = true, totalUsd = 0, level = animate ? 2 : 0, versions: Versions = { current: '', latest: '' }, jobs: readonly Job[] = []): { svg: string; width: number; height: number; desksHeight: number } => {
+export const officeScene = (list: readonly Worker[], now = Date.now(), animate = true, totalUsd = 0, level = animate ? 2 : 0, versions: Versions = { current: '', latest: '' }, jobs: readonly Job[] = [], stats: Stats = { cacheRead: 0, input: 0, day: { done: 0, ms: 0, files: 0 } }): { svg: string; width: number; height: number; desksHeight: number } => {
   // What moves, cut back step by step while the drawing is over the Svg source limit:
   // 2 everything, 1 no walking in, 0 the manager stands in the aisle too.
   const walks = level >= 2
@@ -629,6 +666,10 @@ ${css.join('')}
 .cat{fill:#e8923a;stroke:#a85a22;stroke-width:.35}.cat-tail{stroke:#c9742c;stroke-width:2.2;stroke-linecap:round}.cat-stripe{stroke:#b8652a;stroke-width:.8;stroke-linecap:round}
 .cat-ear{fill:#f4b9a4;stroke:none}.cat-eye{stroke:#3a2214;stroke-width:.45;stroke-linecap:round}.cat-nose{fill:#d77a8a}.cat-zz{font-size:3.5px}
 .cat-breath{transform-box:fill-box;transform-origin:50% 100%;animation:breathe 4s ease-in-out infinite}@keyframes breathe{50%{transform:scaleY(1.06)}}
+.speed{font:600 3.4px sans-serif;fill:#ffcf7a}.errs{font:600 3.4px sans-serif;fill:#ff8a8a}.errs-none{font:600 3.4px sans-serif;fill:#8a7a66}
+.counts{font:3.4px sans-serif;fill:#e8dcc8}.diff{font:600 3.4px monospace}.diff-add{fill:#7fe0a8}.diff-del{fill:#ff8a8a}
+.wb-frame{fill:#b8b2a6}.wb{fill:#f4f1ea}.wb-text{font:600 3.3px sans-serif;fill:#2a3a5a}.wb-star{font:700 3.3px sans-serif;fill:#a8461e}.wb-track{fill:#d9d4ca}
+.wb-ok{fill:#2f8a4a}.wb-warn{fill:#c27a12}.wb-bad{fill:#c0392b}.wb-dim{fill:#8a8478}.wb-ok-bar{fill:#3fae5a}.wb-warn-bar{fill:#e0a030}.wb-bad-bar{fill:#d64545}.wb-dim-bar{fill:#d9d4ca}.wb-marker{fill:#2f6bd6}
 .glow{mix-blend-mode:screen;animation:flicker 5s ease-in-out infinite}@keyframes flicker{50%{opacity:.85}}
 .title{font:600 6px sans-serif;fill:#fbf1e2}.headline{font:600 5.5px sans-serif;fill:#fbf1e2}
 .name{font:600 5px sans-serif;fill:#fbf1e2}.meta{font:4.2px sans-serif;fill:#d9c7ad}.mark{font:8px sans-serif}
@@ -656,11 +697,12 @@ ${versions.current === '' ? '' : (() => { const v = versionLabel(versions.curren
 ${Array.from({ length: Math.floor(W / 20) }, (_, k) => `<rect x="${k * 20 + 3}" y="${WALL - 13}" width="14" height="8" class="panel"/>`).join('')}
 <rect y="${WALL - 16}" width="${W}" height="1.5" class="rail"/>
 <rect y="${WALL - 3}" width="${W}" height="3" class="base"/>
-${sconce(64, 14)}
+${sconce(50, 14)}
 ${sconce(184, 14)}
 ${aquarium(8, 12)}
-${wallClock(W / 2 - 4, 14, now)}
-${wallCalendar(W / 2 + 8, 9, now)}
+${whiteboard(56, 6, stats)}
+${wallClock(W / 2 + 14, 14, now)}
+${wallCalendar(W / 2 + 26, 9, now)}
 ${use('shelf', W - 42, 9)}
 ${waterCooler(W - 13, WALL - 12)}
 <rect x="4" y="${WALL + 2}" width="68" height="9" rx="4.5" class="pill"/>
@@ -673,7 +715,7 @@ ${floorLamp(92, bossTop + 30)}
 ${sleepingCat(40, bossTop + 30, now)}
 <rect width="${W}" height="${height}" fill="#1a0e05" opacity=".22"/>
 <rect width="${W}" height="${height}" fill="url(#vignette)"/>
-${glow(64, 16, 22, 16, 1, 0)}
+${glow(50, 16, 20, 16, 1, 0)}
 ${glow(184, 16, 22, 16, 1, 2)}
 ${glow(92, bossTop + 2, 22, 20, 0.9, 1)}
 ${Array.from({ length: desks / COLS }, (_, r) => [0, 2].map(c => glow((deskX(c) + deskX(c + 1)) / 2, deskTop + r * CELL_H + 40, 50, 30, 0.45, r + c)).join('')).join('')}
@@ -682,7 +724,7 @@ ${lights.join('')}
 
   // Past the Svg source limit the coffee corner sits still first, so the manager
   // and the walks stay; only if that is still too big does everything stop.
-  if (level > 0 && svg.length > 125000) return officeScene(list, now, animate, totalUsd, level - 1, versions, jobs)
+  if (level > 0 && svg.length > 125000) return officeScene(list, now, animate, totalUsd, level - 1, versions, jobs, stats)
 
   return { svg, width: W, height, desksHeight: loungeTop }
 }

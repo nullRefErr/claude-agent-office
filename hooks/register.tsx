@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { AgentInfo, Register } from 'claude-code'
 
-import type { Job, Worker } from '../types'
+import type { Job, Stats, Worker } from '../types'
 import { MIN_DESKS, officeScene, versionLabel } from './scene'
 
 const PANE = 'ofis'
@@ -60,6 +60,64 @@ const recoverJobs = async ($: History) => {
   if (add.length > 0) await update($, jobs, list => [...list, ...add].slice(-12))
 }
 
+// The whiteboard's figures. The day's and month's tallies live in $.store, shared
+// by every session; this atom mirrors them so the pane redraws when they change.
+const stats = atom({ plugin: 'ofis', key: 'stats' } as const, { cacheRead: 0, input: 0, day: { done: 0, ms: 0, files: 0 } } as Stats, { shape: 'stats-1' })
+type Day = { ids: string[]; ms: number; files: string[] }
+type Month = Record<string, number>
+const dayKey = (t: number) => `day-${new Date(t).toISOString().slice(0, 10)}`
+const monthKey = (t: number) => `month-${new Date(t).toISOString().slice(0, 7)}`
+type Store = { store: { get: (key: string) => Promise<unknown>; set: (key: string, value: never) => Promise<unknown> } }
+const getDay = async ($: Store, t: number): Promise<Day> => ({ ids: [], ms: 0, files: [], ...((await $.store.get(dayKey(t))) as Partial<Day> | undefined) })
+const put = ($: Store, key: string, value: unknown) => $.store.set(key, value as never)
+
+// Counts finished agents into today's and this month's tallies, once each.
+// ponytail: read-then-write without ifVersion; two sessions finishing at the same instant may lose one count.
+const tally = async ($: Store & Parameters<typeof update>[0], list: readonly Worker[]) => {
+  const now = Date.now()
+  const day = await getDay($, now)
+  const fresh = list.filter(w => w.id !== MAIN && w.status === 'completed' && w.ended !== undefined && dayKey(w.ended) === dayKey(now) && !day.ids.includes(w.id))
+  let month = ((await $.store.get(monthKey(now))) ?? {}) as Month
+  if (fresh.length > 0) {
+    month = { ...month }
+    for (const w of fresh) month[w.type] = (month[w.type] ?? 0) + 1
+    day.ids = [...day.ids, ...fresh.map(w => w.id)].slice(-500)
+    day.ms += fresh.reduce((n, w) => n + ((w.ended ?? now) - w.started), 0)
+    await put($, dayKey(now), day)
+    await put($, monthKey(now), month)
+  }
+  const best = Object.entries(month).sort((a, b) => b[1] - a[1])[0]
+  const shown = { done: day.ids.length, ms: day.ms, files: day.files.length }
+  const star = best === undefined ? undefined : { type: best[0], count: best[1] }
+  const was = await read($, stats)
+  if (JSON.stringify(was.day) !== JSON.stringify(shown) || JSON.stringify(was.star) !== JSON.stringify(star)) {
+    await update($, stats, s => ({ ...s, day: shown, star }))
+  }
+}
+
+// A file edited today, counted once for the whiteboard.
+const touchFile = async ($: Store, path: string) => {
+  const now = Date.now()
+  const day = await getDay($, now)
+  if (day.files.includes(path)) return
+  day.files = [...day.files, path].slice(-1000)
+  await put($, dayKey(now), day)
+}
+
+const READS = new Set(['Read', 'Grep', 'Glob', 'LS', 'NotebookRead'])
+const EDITS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
+const lines = (text: unknown) => (typeof text === 'string' && text !== '' ? text.split('\n').length : 0)
+// Lines an edit adds and removes, read from its input.
+type Diff = { added: number; removed: number }
+const diffOf = (tool: string, args: Record<string, unknown>): Diff => {
+  if (tool === 'Write') return { added: lines(args.content), removed: 0 }
+  if (tool === 'Edit') return { added: lines(args.new_string), removed: lines(args.old_string) }
+  if (tool === 'MultiEdit' && Array.isArray(args.edits)) {
+    return (args.edits as Record<string, unknown>[]).reduce<Diff>((n, x) => ({ added: n.added + lines(x.new_string), removed: n.removed + lines(x.old_string) }), { added: 0, removed: 0 })
+  }
+  return { added: 0, removed: 0 }
+}
+
 // The pane's zoom, 1 = the whole office fits.
 const zoom = atom({ plugin: 'ofis', key: 'zoom' } as const, 1, { shape: 'zoom-1' })
 const ZOOM_STEP = 1.25
@@ -68,7 +126,7 @@ const ZOOM_MAX = 4
 const zoomBy = (factor: number) => (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z * factor * 100) / 100))
 
 // Keep in step with .claude-plugin/plugin.json: a hooks module cannot import JSON.
-export const VERSION = '0.13.1'
+export const VERSION = '0.14.0'
 const MANIFEST_URL = 'https://raw.githubusercontent.com/nullRefErr/claude-agent-office/main/.claude-plugin/plugin.json'
 const CHECK_EVERY = 6 * 60 * 60 * 1000
 
@@ -165,7 +223,7 @@ const headline = (text: string) => {
 
 const FINISHED: Record<string, Worker['status']> = { completed: 'completed', failed: 'failed', killed: 'stopped' }
 
-type Sync = { agent: { list: () => Promise<AgentInfo[]> }; session: { usage: () => Promise<{ cost?: { usd: number } }> } }
+type Sync = { agent: { list: () => Promise<AgentInfo[]> }; session: { usage: () => Promise<{ cost?: { usd: number }; context: { percent?: number } }> } } & Store
 
 // Reconciles the office with the engine's own list of agents, so a missed event
 // never leaves a worker out or stuck at a desk.
@@ -208,8 +266,12 @@ const sync = async ($: Sync & Parameters<typeof update>[0]) => {
     const ids = new Set(live.map(a => a.id))
     next = next.map(w => (w.status === 'working' && w.id !== MAIN && !ids.has(w.id) ? { ...w, status: 'completed', tool: undefined, ended: now } : w))
   }
-  const usd = roundUsd((await $.session.usage()).cost?.usd ?? 0)
+  const usage = await $.session.usage()
+  const usd = roundUsd(usage.cost?.usd ?? 0)
   if ((await read($, total)) !== usd) await update($, total, () => usd)
+  const context = usage.context.percent === undefined ? undefined : Math.round(usage.context.percent)
+  if ((await read($, stats)).context !== context) await update($, stats, s => ({ ...s, context }))
+  await tally($, next)
   // Writes only on a real change: every write redraws the pane, which flickers.
   if (next.length !== list.length || next.some((w, i) => w !== list[i])) {
     // ponytail: keeps the last 20 workers; older ones leave the office.
@@ -268,6 +330,10 @@ export const register: Register = on => {
   })
 
   on('turn.complete', async ($, e, next) => {
+    const u = e.usage
+    if (u !== undefined) {
+      await update($, stats, s => ({ ...s, cacheRead: s.cacheRead + u.cache_read_input_tokens, input: s.input + u.input_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens }))
+    }
     if (e.agentId === undefined) {
       const status = TURN_END[e.reason] ?? 'completed'
       await update($, workers, list =>
@@ -300,6 +366,28 @@ export const register: Register = on => {
     }
 
     const result = await next(e)
+
+    // The worker's tallies: what kind of call, the lines it changed, whether it failed.
+    const kind = READS.has(e.tool) ? 'reads' : EDITS.has(e.tool) ? 'edits' : e.tool === 'Bash' ? 'runs' : undefined
+    const failed = 'isError' in result && result.isError === true
+    if (kind !== undefined || failed) {
+      const diff = failed ? { added: 0, removed: 0 } : diffOf(e.tool, args)
+      await update($, workers, all =>
+        all.map(w =>
+          w.id !== id
+            ? w
+            : {
+                ...w,
+                ...(kind === undefined ? {} : { [kind]: (w[kind] ?? 0) + 1 }),
+                added: (w.added ?? 0) + diff.added,
+                removed: (w.removed ?? 0) + diff.removed,
+                errors: (w.errors ?? 0) + (failed ? 1 : 0),
+              },
+        ),
+      )
+    }
+    const path = args.file_path ?? args.notebook_path
+    if (EDITS.has(e.tool) && !failed && typeof path === 'string') await touchFile($, path)
 
     // A command sent to the background gets a machine in the rack.
     const out = 'result' in result ? (result.result as { backgroundTaskId?: unknown } | undefined) : undefined
@@ -345,7 +433,7 @@ export const register: Register = on => {
       const { Svg, Box, Button, Text } = $.ui.resolve(e)
       const z = await read($, zoom)
       const working = list.filter(w => w.status === 'working').length
-      const scene = officeScene(list, Date.now(), true, await read($, total), undefined, { current: VERSION, latest: await read($, latest) }, await read($, jobs))
+      const scene = officeScene(list, Date.now(), true, await read($, total), undefined, { current: VERSION, latest: await read($, latest) }, await read($, jobs), await read($, stats))
       // ponytail: pane width guessed from its columns; tune PX_PER_COLUMN if it draws too small or too wide.
       // Wide enough for the pane, small enough that the desks fit its height.
       const byWidth = Math.min(900, Math.max(240, (e.viewport?.columns ?? 60) * PX_PER_COLUMN))
