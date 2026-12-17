@@ -1,4 +1,4 @@
-import type { Worker } from '../types'
+import type { Job, Worker } from '../types'
 import { SPRITES } from './sprites'
 
 // A pixel-art office drawn as one vector SVG. Units are sprite pixels; the
@@ -394,10 +394,37 @@ const sleeper = (c: string, x: number, y: number, left: boolean) => `<g transfor
 <g transform="translate(${left ? -2.5 : 2.5} 3) rotate(${left ? -38 : 38} 8 ${NECK})" clip-path="url(#sleep-head)">${use(`${c}a`, 0, 0)}</g>
 </g>`
 
+// The server rack: one machine per background command. Running ones blink,
+// finished ones show green, red or grey and fade with their label after a while.
+const RACK_SLOTS = 5
+const serverRack = (x: number, y: number, jobs: readonly Job[], now: number) => {
+  const shown = jobs
+    .filter(j => j.status === 'running' || (now - (j.ended ?? now)) / 1000 < CARD_STAYS + CARD_FADE)
+    .slice(-RACK_SLOTS)
+  const slot = (k: number) => {
+    const j = shown[k]
+    const uy = y + 7 + k * 7
+    const unit = `<rect x="${x + 2}" y="${uy}" width="22" height="6" class="unit"/><rect x="${x + 4}" y="${uy + 2}" width="8" height="2" class="vent"/>`
+    if (j === undefined) return `${unit}<rect x="${x + 19}" y="${uy + 2}" width="2" height="2" class="led-off"/>`
+    const leds = j.status === 'running'
+      ? [0, 1, 2].map(n => `<rect x="${x + 14 + n * 3}" y="${uy + 2}" width="2" height="2" class="led-run" style="animation-delay:-${((hash(j.id) + n * 7) % 10) / 10}s"/>`).join('')
+      : `<rect x="${x + 14}" y="${uy + 2}" width="8" height="2" class="led-${j.status}"/>`
+    const label = `<text x="${x - 2}" y="${uy + 4.4}" text-anchor="end" class="job job-${j.status}">${esc(cut(j.label, 26))}</text>`
+    const since = (now - (j.ended ?? now)) / 1000
+    const fade = (body: string) => (j.status === 'running' ? body : `<g class="card-out" style="animation-delay:${(-since).toFixed(2)}s">${body}</g>`)
+    return `${unit}${fade(`${leds}${label}`)}`
+  }
+  return `<g>
+<rect x="${x}" y="${y}" width="26" height="${9 + RACK_SLOTS * 7}" rx="1" class="rack"/>
+<text x="${x + 13}" y="${y + 4.6}" text-anchor="middle" class="rack-title">SUNUCU</text>
+${Array.from({ length: RACK_SLOTS }, (_, k) => slot(k)).join('')}
+</g>`
+}
+
 // Hidden until the walk ends, then shown for good.
 const arrive = (content: string, at: number) => `<g class="arrive" style="animation-delay:${at.toFixed(2)}s">${content}</g>`
 
-export const officeScene = (list: readonly Worker[], now = Date.now(), animate = true, totalUsd = 0, level = animate ? 2 : 0, versions: Versions = { current: '', latest: '' }): { svg: string; width: number; height: number; desksHeight: number } => {
+export const officeScene = (list: readonly Worker[], now = Date.now(), animate = true, totalUsd = 0, level = animate ? 2 : 0, versions: Versions = { current: '', latest: '' }, jobs: readonly Job[] = []): { svg: string; width: number; height: number; desksHeight: number } => {
   // What moves, cut back step by step while the drawing is over the Svg source limit:
   // 2 everything, 1 no walking in, 0 the manager stands in the aisle too.
   const walks = level >= 2
@@ -530,6 +557,10 @@ ${fishCss}
 .dot-off{fill:#7c7394}.resting{opacity:.8}
 .card-out{animation:card-out ${CARD_STAYS + CARD_FADE}s linear forwards}@keyframes card-out{0%,${((CARD_STAYS / (CARD_STAYS + CARD_FADE)) * 100).toFixed(2)}%{opacity:1}100%{opacity:0}}
 .laptop{fill:#3b3f4a}.laptop-logo{fill:#c9ced8}.plate{fill:#d9a441;stroke:#7a5a1e;stroke-width:.4}.plate-text{font:700 3.4px sans-serif;fill:#3a2a10}
+.rack{fill:#22252e;stroke:#4a4f5c;stroke-width:.6}.rack-title{font:700 3px sans-serif;fill:#9aa3b5}.unit{fill:#363a46}.vent{fill:#2a2d36}
+.led-off{fill:#4a4f5c}.led-completed{fill:#5fe3a1}.led-failed{fill:#ff5c5c}.led-stopped{fill:#8a8fa0}
+.led-run{fill:#5fe3a1;animation:led 1s steps(1) infinite}@keyframes led{0%{fill:#5fe3a1}50%{fill:#f2c46d}}
+.job{font:600 3.2px sans-serif}.job-running{fill:#f3eefc}.job-completed{fill:#7fe0a8}.job-failed{fill:#ff8a8a}.job-stopped{fill:#a9a3b8}
 .boss{opacity:0}.boss-bg{fill:#fff4c2;stroke:#2f2542;stroke-width:.6}.boss-text{font:600 4.2px sans-serif;fill:#241b33}
 .step{opacity:0}.arrive{opacity:0;animation:show .01s forwards}@keyframes show{from,to{opacity:1}}
 .w0{animation:w0 .45s steps(1) infinite}.w1{animation:w1 .45s steps(1) infinite}.w2{animation:w2 .45s steps(1) infinite}
@@ -564,6 +595,7 @@ ${use('shelf', W - 42, 9)}
 ${waterCooler(W - 13, WALL - 12)}
 <rect x="4" y="${WALL + 2}" width="68" height="9" rx="4.5" class="pill"/>
 <text x="38" y="${WALL + 8.4}" text-anchor="middle" class="headline">${headline}</text>
+${serverRack(W - 46, bossTop - 4, jobs, now)}
 ${body.join('\n')}
 ${boss}
 ${walkers.join('\n')}
@@ -571,7 +603,7 @@ ${walkers.join('\n')}
 
   // Past the Svg source limit the coffee corner sits still first, so the manager
   // and the walks stay; only if that is still too big does everything stop.
-  if (level > 0 && svg.length > 125000) return officeScene(list, now, animate, totalUsd, level - 1, versions)
+  if (level > 0 && svg.length > 125000) return officeScene(list, now, animate, totalUsd, level - 1, versions, jobs)
 
   return { svg, width: W, height, desksHeight: loungeTop }
 }

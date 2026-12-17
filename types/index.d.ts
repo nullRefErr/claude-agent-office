@@ -16,8 +16,18 @@ export type Worker = {
   ended?: number
 }
 
+/** A command running in the background, one machine in the server rack. */
+export type Job = {
+  id: string
+  /** Its description, or the command line. */
+  label: string
+  status: 'running' | 'completed' | 'failed' | 'stopped'
+  started: number
+  ended?: number
+}
+
 declare module 'claude-code' {
   interface PluginState {
-    ofis: { workers: Shaped<Worker[]>; total: Shaped<number>; latest: Shaped<string>; zoom: Shaped<number> }
+    ofis: { workers: Shaped<Worker[]>; total: Shaped<number>; latest: Shaped<string>; zoom: Shaped<number>; jobs: Shaped<Job[]> }
   }
 }

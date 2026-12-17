@@ -8,6 +8,7 @@ A Claude Code mod that shows the agents running in your session as pixel-art off
 - A speech bubble says what it is doing; a card under the desk shows its task, agent type, tokens, estimated cost (from `/cost`) and the file or command it is working on.
 - When an agent finishes it falls asleep at its desk, head down, with a "zZz" now and then. A new agent takes an empty desk first, otherwise the desk of whoever has slept longest. Its card fades out two minutes after it finishes.
 - A manager in a suit has a desk in front of the team. While anyone works he leaves it to visit their desks and cheer them on; when the office is idle he sits at his desk and says he is bored.
+- A server rack beside the manager's desk shows background commands (`run_in_background` Bash): one machine each, blinking while it runs, then green, red or grey when it ends, fading after two minutes.
 - The wall has a fish tank with swimming fish, a clock showing your computer's local time and a calendar showing today's date.
 - The top right corner shows the mod's version and whether GitHub has a newer one.
 - A Persian rug lies in the middle of the office, a water cooler stands by the wall, and each desk has a potted plant.
@@ -36,6 +37,7 @@ In the desktop app: click + next to the prompt box, then Plugins, Add marketplac
 ## What it reads, runs and sends
 
 - It reads the start and end of each turn of the main conversation (with the first 40 characters of your message), Claude Code's own list of the session's agents (task, type, status, tokens and estimated cost), the tool each agent calls with that call's file name, command description or search text, and the session's estimated total cost.
+- It also reads the session's own conversation history when it loads, to find background commands still running, and the notification each background command sends when it ends.
 - It keeps that list in the session's plugin state and draws it in a pane. It runs no commands and opens no files.
 - Once per session start and then every 6 hours it reads this repository's `.claude-plugin/plugin.json` from raw.githubusercontent.com to compare versions. That is a plain GET request; it sends nothing about you or your session.
 

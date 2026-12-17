@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { AgentInfo, Register } from 'claude-code'
 
-import type { Worker } from '../types'
+import type { Job, Worker } from '../types'
 import { MIN_DESKS, officeScene, versionLabel } from './scene'
 
 const PANE = 'ofis'
@@ -15,6 +15,47 @@ const total = atom({ plugin: 'ofis', key: 'total' } as const, 0, { shape: 'total
 // The newest version on GitHub, '' until it has been read.
 const latest = atom({ plugin: 'ofis', key: 'latest' } as const, '', { shape: 'latest-1' })
 
+// Background commands, drawn as machines in the server rack.
+const jobs = atom({ plugin: 'ofis', key: 'jobs' } as const, [], { shape: 'jobs-1' })
+const JOB_END: Record<string, Job['status']> = { completed: 'completed', failed: 'failed', killed: 'stopped', stopped: 'stopped' }
+const endJob = (id: string, status: Job['status']) => (list: Job[]) =>
+  list.map(j => (j.id === id && j.status === 'running' ? { ...j, status, ended: Date.now() } : j))
+
+// The text of a row, whether its content is a string or blocks.
+const textOf = (content: unknown): string =>
+  typeof content === 'string'
+    ? content
+    : Array.isArray(content)
+      ? content.map(b => (typeof b === 'object' && b !== null && 'text' in b && typeof b.text === 'string' ? b.text : '')).join('\n')
+      : ''
+
+const BACKGROUND_ID = /running in background with ID: (\w+)/
+const NOTICE = /<task-id>([^<]+)<\/task-id>[\s\S]*?<status>([^<]+)<\/status>/g
+
+type History = { session: { messages: (args: { last: number }) => Promise<unknown> } } & Parameters<typeof update>[0]
+
+// Background commands started before the mod was loaded (or reloaded): read back
+// from the conversation, those whose end has not been reported yet.
+// ponytail: reads the main conversation's last 400 messages; an agent's own background commands are not recovered.
+const recoverJobs = async ($: History) => {
+  const found = await $.session.messages({ last: 400 })
+  if (!Array.isArray(found)) return
+  const started = new Map<string, string>()
+  const ended = new Set<string>()
+  for (const m of found as { text?: string; toolUses?: { tool: string; input: Record<string, unknown>; result?: unknown; text?: string }[]; toolResults?: { text: string }[] }[]) {
+    for (const u of m.toolUses ?? []) {
+      const out = u.result as { backgroundTaskId?: unknown } | undefined
+      const id = typeof out?.backgroundTaskId === 'string' ? out.backgroundTaskId : BACKGROUND_ID.exec(u.text ?? '')?.[1]
+      if (u.tool === 'Bash' && id !== undefined) started.set(id, describe({ tool: 'Bash', ...u.input }) ?? 'Komut')
+    }
+    const texts = [m.text ?? '', ...(m.toolResults ?? []).map(r => r.text)]
+    for (const t of texts) for (const n of t.matchAll(NOTICE)) if (n[1] !== undefined) ended.add(n[1])
+  }
+  const known = new Set((await read($, jobs)).map(j => j.id))
+  const add: Job[] = [...started].filter(([id]) => !ended.has(id) && !known.has(id)).map(([id, label]) => ({ id, label, status: 'running', started: Date.now() }))
+  if (add.length > 0) await update($, jobs, list => [...list, ...add].slice(-12))
+}
+
 // The pane's zoom, 1 = the whole office fits.
 const zoom = atom({ plugin: 'ofis', key: 'zoom' } as const, 1, { shape: 'zoom-1' })
 const ZOOM_STEP = 1.25
@@ -23,7 +64,7 @@ const ZOOM_MAX = 4
 const zoomBy = (factor: number) => (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z * factor * 100) / 100))
 
 // Keep in step with .claude-plugin/plugin.json: a hooks module cannot import JSON.
-export const VERSION = '0.11.0'
+export const VERSION = '0.12.1'
 const MANIFEST_URL = 'https://raw.githubusercontent.com/nullRefErr/claude-agent-office/main/.claude-plugin/plugin.json'
 const CHECK_EVERY = 6 * 60 * 60 * 1000
 
@@ -178,6 +219,7 @@ export const register: Register = on => {
     void $.ui.open({ id: PANE, title: TITLE })
     $.clock.every(3000, () => void sync($).catch(() => undefined))
     void checkLatest($).catch(() => undefined)
+    void recoverJobs($).catch(() => undefined)
     $.clock.every(CHECK_EVERY, () => void checkLatest($).catch(() => undefined))
 
     return next(e)
@@ -246,6 +288,36 @@ export const register: Register = on => {
       }
     }
 
+    const args = e as unknown as Record<string, unknown>
+    if (e.tool === 'TaskStop') {
+      const task = args.task_id ?? args.shell_id
+      if (typeof task === 'string') await update($, jobs, endJob(task, 'stopped'))
+    }
+
+    const result = await next(e)
+
+    // A command sent to the background gets a machine in the rack.
+    const out = 'result' in result ? (result.result as { backgroundTaskId?: unknown } | undefined) : undefined
+    if (e.tool === 'Bash' && typeof out?.backgroundTaskId === 'string') {
+      const job: Job = { id: out.backgroundTaskId, label: describe(args) ?? 'Komut', status: 'running', started: Date.now() }
+      // ponytail: keeps the last 12 jobs.
+      await update($, jobs, list => [...list.filter(j => j.id !== job.id), job].slice(-12))
+    }
+
+    return result
+  })
+
+  // A background task's end comes back as a notification row naming its id and status.
+  on('session.append', async ($, e, next) => {
+    const text = textOf(e.message.content)
+    if (text.includes('<task-notification>')) {
+      const id = /<task-id>([^<]+)<\/task-id>/.exec(text)?.[1]
+      const status = /<status>([^<]+)<\/status>/.exec(text)?.[1]
+      if (id !== undefined && status !== undefined && (await read($, jobs)).some(j => j.id === id && j.status === 'running')) {
+        await update($, jobs, endJob(id, JOB_END[status] ?? 'completed'))
+      }
+    }
+
     return next(e)
   })
 
@@ -264,7 +336,7 @@ export const register: Register = on => {
       const { Svg, Box, Button, Text } = $.ui.resolve(e)
       const z = await read($, zoom)
       const working = list.filter(w => w.status === 'working').length
-      const scene = officeScene(list, Date.now(), true, await read($, total), undefined, { current: VERSION, latest: await read($, latest) })
+      const scene = officeScene(list, Date.now(), true, await read($, total), undefined, { current: VERSION, latest: await read($, latest) }, await read($, jobs))
       // ponytail: pane width guessed from its columns; tune PX_PER_COLUMN if it draws too small or too wide.
       // Wide enough for the pane, small enough that the desks fit its height.
       const byWidth = Math.min(900, Math.max(240, (e.viewport?.columns ?? 60) * PX_PER_COLUMN))
